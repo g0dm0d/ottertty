@@ -1,0 +1,34 @@
+//! A blocking client for the ottertty server, and the window's side of a pane.
+pub mod address;
+pub mod agents;
+pub mod askpass;
+mod client;
+pub mod closed;
+pub mod config;
+pub mod copy;
+pub mod forward;
+pub mod fuzzy;
+pub mod geometry;
+pub mod hosts;
+pub mod icons;
+pub mod inbox;
+mod input;
+pub mod install;
+pub mod look;
+pub mod motion;
+pub mod places;
+pub mod running;
+mod screen;
+pub mod search;
+pub mod sessions;
+pub mod sidebar;
+pub mod theme;
+pub mod widget;
+mod workspace;
+pub mod worktree;
+
+pub use address::{Address, Host};
+pub use client::{Client, Error, Result, end_and_restart, is_code, lost, update};
+pub use input::{Route, Stroke, route};
+pub use screen::{HOLD, Look, Screen, State, Stream};
+pub use workspace::{Status, Workspace, target};

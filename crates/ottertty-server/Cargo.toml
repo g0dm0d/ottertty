@@ -1,0 +1,20 @@
+[package]
+name = "ottertty-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bytes.workspace = true
+crossbeam-channel.workspace = true
+libc.workspace = true
+ottertty-core.workspace = true
+ottertty-proto.workspace = true
+ottertty-vt.workspace = true
+portable-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true

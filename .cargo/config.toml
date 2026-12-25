@@ -1,0 +1,3 @@
+[env]
+# Otherwise debuginfo in the profile silently selects a Debug Zig build (100x slower).
+LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast"

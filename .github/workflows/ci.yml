@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_call: # by release.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.job.name }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        job:
+          - { name: lint, run: "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings" }
+          - { name: unit, run: "cargo test --workspace --lib --bins --locked" }
+          - { name: integration, run: "cargo test --workspace --test '*' --locked" }
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
+      # rustup reads the version from rust-toolchain.toml
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - uses: Swatinem/rust-cache@v2
+      - run: ${{ matrix.job.run }}

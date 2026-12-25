@@ -1,0 +1,11 @@
+[package]
+name = "ottertty-vt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+libghostty-vt.workspace = true
+ottertty-core.workspace = true
+thiserror.workspace = true

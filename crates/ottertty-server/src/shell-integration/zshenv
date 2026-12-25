@@ -1,0 +1,23 @@
+# Based on Ghostty's zsh integration, which started as a copy of kitty's.
+# Copyright Kovid Goyal and the Ghostty contributors. GPLv3.
+#
+# zsh reads this file because ZDOTDIR points to its folder. It puts ZDOTDIR back, reads the
+# user's own .zshenv and then loads the integration. Everything is quoted because of aliases.
+
+if [[ -n "${OTTERTTY_ZDOTDIR+X}" ]]; then
+    'builtin' 'export' ZDOTDIR="$OTTERTTY_ZDOTDIR"
+    'builtin' 'unset' 'OTTERTTY_ZDOTDIR'
+else
+    'builtin' 'unset' 'ZDOTDIR'
+fi
+
+{
+    'builtin' 'typeset' _ottertty_file=${ZDOTDIR-$HOME}"/.zshenv"
+    [[ ! -r "$_ottertty_file" ]] || 'builtin' 'source' '--' "$_ottertty_file"
+} always {
+    if [[ -o 'interactive' ]]; then
+        'builtin' 'typeset' _ottertty_file="${${(%):-%x}:A:h}/ottertty.zsh"
+        [[ ! -r "$_ottertty_file" ]] || 'builtin' 'source' '--' "$_ottertty_file"
+    fi
+    'builtin' 'unset' '_ottertty_file'
+}
