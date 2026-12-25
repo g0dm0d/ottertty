@@ -52,3 +52,56 @@ fn a_server_outside_the_app_leaves_it_to_who_started_it() {
     e.script("x", "sleep 100");
     assert_eq!(responsible(server(&e)), responsible(std::process::id()));
 }
+
+/// Runs a shell command in a process that is responsible for itself, like a window, until it ends.
+fn in_a_window(e: &Env, command: &str) {
+    use std::{ffi::CString, ptr::null_mut};
+    unsafe extern "C" {
+        fn responsibility_spawnattrs_setdisclaim(a: *mut libc::posix_spawnattr_t, on: libc::c_int) -> libc::c_int;
+    }
+    let text = |s: &str| CString::new(s).unwrap();
+    let args = [text("/bin/sh"), text("-c"), text(command)];
+    let environment = [
+        text("PATH=/usr/bin:/bin"),
+        text("SHELL=/bin/sh"),
+        text(&format!("HOME={}", e.dir.display())),
+        text(&format!("OTTERTTY_SOCKET={}", e.socket().display())),
+    ];
+    let list = |l: &[CString]| l.iter().map(|s| s.as_ptr().cast_mut()).chain([null_mut()]).collect::<Vec<_>>();
+    let (mut pid, mut status) = (0, 0);
+    // SAFETY: the attributes are initialized first, and both lists end with a null pointer and
+    // refer to strings that live until the end of the function.
+    unsafe {
+        let mut a: libc::posix_spawnattr_t = null_mut();
+        assert_eq!(libc::posix_spawnattr_init(&raw mut a), 0);
+        assert_eq!(responsibility_spawnattrs_setdisclaim(&raw mut a, 1), 0);
+        let (argv, envp) = (list(&args), list(&environment));
+        let program = args[0].as_ptr();
+        let failed =
+            libc::posix_spawn(&raw mut pid, program, std::ptr::null(), &raw const a, argv.as_ptr(), envp.as_ptr());
+        libc::posix_spawnattr_destroy(&raw mut a);
+        assert_eq!(failed, 0);
+        assert_eq!(libc::waitpid(pid, &raw mut status, 0), pid);
+    }
+    assert_eq!(status, 0, "{command}");
+}
+
+#[test]
+fn a_server_whose_window_has_ended_answers_for_new_panes_after_an_update() {
+    let e = Env::new("resp-orphan");
+    let folder = e.dir.join("ottertty.app/Contents/MacOS");
+    fs::create_dir_all(&folder).unwrap();
+    let program = folder.join("ottertty");
+    fs::copy(env!("CARGO_BIN_EXE_ottertty"), &program).unwrap();
+
+    // This one doesn't take it over, like servers from before that was possible.
+    in_a_window(&e, &format!("'{}' new x -- /bin/sleep 100; true", env!("CARGO_BIN_EXE_ottertty")));
+    let pid = server(&e);
+    // It seems to be responsible for itself, but what it starts would not be its own.
+    assert_eq!(responsible(pid), pid);
+
+    ok(&e, &program, &["server", "restart"]);
+    ok(&e, &program, &["new", "y", "--", "/bin/sleep", "100"]);
+    let pane = e.client().call::<ProcessInfo>(Call::PaneProcess(PaneParams { target: on("y") })).unwrap().pid.unwrap();
+    assert_eq!((server(&e), responsible(pane)), (pid, pid));
+}
