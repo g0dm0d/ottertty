@@ -107,6 +107,9 @@ pub const FONT_SIZES: Range<f32> = 6. ..72.;
 /// How long Lua code may run. The window waits for it.
 const PATIENCE: Duration = Duration::from_secs(1);
 
+/// What a rule about commands that may start by themselves consists of.
+const RULE: &str = "a program's name, then words, ottertty.uuid or ottertty.any";
+
 /// What a shortcut from the settings does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
@@ -288,7 +291,7 @@ fn run(text: &str, directory: Option<&Path>, names: Names) -> mlua::Result<Loade
     let in_tables = r.problems.len();
     let rules = std::mem::take(&mut state.borrow_mut().rules);
     config.rules = rules.into_iter().filter_map(|(line, rule)| r.rule(&line, rule, &themes)).collect();
-    config.restore.trust = std::mem::take(&mut state.borrow_mut().trust);
+    config.restore.trust.append(&mut state.borrow_mut().trust);
     // The order of a table is not the order of the file.
     r.problems[..in_tables].sort();
     let mut problems = std::mem::take(&mut state.borrow_mut().problems);
@@ -359,20 +362,10 @@ fn api(lua: &Lua, state: &Rc<RefCell<State>>, names: Names) -> mlua::Result<Tabl
     api.set(
         "trust",
         lua.create_function(move |lua, words: Variadic<Value>| {
-            let word = |w: &Value| match w {
-                Value::String(text) => Some(TrustWord::Is(text.to_string_lossy())),
-                Value::Table(t) if *t == uuid => Some(TrustWord::Uuid),
-                Value::Table(t) if *t == any => Some(TrustWord::Any),
-                _ => None,
-            };
-            let rule = words.iter().map(word).collect::<Option<Vec<_>>>();
             let mut s = s.borrow_mut();
-            match rule {
-                Some(rule) if matches!(rule.first(), Some(TrustWord::Is(p)) if !p.is_empty()) => s.trust.push(rule),
-                _ => {
-                    let what = "expected a program's name, then words, ottertty.uuid or ottertty.any";
-                    s.problems.push(at_line(lua, what));
-                }
+            match agents::rule(&words, &uuid, &any) {
+                Some(rule) => s.trust.push(rule),
+                None => s.problems.push(at_line(lua, &format!("expected {RULE}"))),
             }
             Ok(())
         })?,
@@ -626,7 +619,7 @@ impl Reader {
                 "option_as_alt" => config.option_as_alt = r.boolean(path, v).unwrap_or(config.option_as_alt),
                 "notifications" => config.notifications = r.boolean(path, v).unwrap_or(config.notifications),
                 "sidebar" => config.sidebar = r.boolean(path, v).unwrap_or(config.sidebar),
-                "agents" => r.agents(path, v, &mut config.agents),
+                "agents" => r.agents(path, v, api, &mut config),
                 "review" => {
                     if let Some(words) = r.review(path, v) {
                         config.review = words;
@@ -702,35 +695,61 @@ impl Reader {
         b
     }
 
-    /// The agents from the settings, by name: a list of words, or false to remove one. The known
-    /// ones keep their place unless changed; new ones go at the end, sorted by name.
-    fn agents(&mut self, name: &str, value: &Value, config: &mut Vec<Agent>) {
-        config.clear();
-        let mut changes: BTreeMap<String, Option<Vec<String>>> = BTreeMap::new();
+    /// The agents from the settings, by name: a list of words, a table with `command` and `resume`,
+    /// or false to remove one. The known ones keep their place; new ones go at the end, sorted by name.
+    /// One that is removed is only not offered: what runs in a pane still continues after a restart.
+    fn agents(&mut self, name: &str, value: &Value, api: &Table, config: &mut Config) {
+        const WHAT: &str = "expected a list of words, a table with command and resume, or false";
+        let mut all: Vec<(Agent, bool)> = agents::known().into_iter().map(|a| (a, true)).collect();
+        let known = all.len();
         self.table(name, value.clone(), |r, key, path, v| {
+            let at = all.iter().position(|(a, _)| a.name == key);
             if let Value::Boolean(false) = v {
-                changes.insert(key.to_owned(), None);
+                if let Some(i) = at {
+                    all[i].1 = false;
+                }
                 return true;
             }
-            if let Some(words) = r.words(path, v, "expected a list of words or false") {
-                changes.insert(key.to_owned(), Some(words));
+            let mut agent =
+                at.map_or_else(|| Agent { name: key.to_owned(), command: vec![], resume: None }, |i| all[i].0.clone());
+            match v {
+                Value::Table(t) if t.raw_len() == 0 && !t.is_empty() => r.table(path, v.clone(), |r, key, path, v| {
+                    match key {
+                        "command" => {
+                            if let Some(words) = r.words(path, v, "expected a list of words") {
+                                agent.command = words;
+                            }
+                        }
+                        "resume" => match r.resume(v, api) {
+                            Some(rule) => agent.resume = rule,
+                            None => r.wrong(path, &format!("expected false, or a list: {RULE}")),
+                        },
+                        _ => return false,
+                    }
+                    true
+                }),
+                _ => match r.words(path, v, WHAT) {
+                    Some(words) => agent.command = words,
+                    None => return true,
+                },
+            }
+            match at {
+                Some(i) => all[i].0 = agent,
+                None if agent.command.is_empty() => r.wrong(path, "a new agent needs a command"),
+                None => all.push((agent, true)),
             }
             true
         });
-        let known = agents::known();
-        for agent in &known {
-            match changes.get(agent.name.as_str()) {
-                Some(Some(words)) => config.push(Agent { name: agent.name.clone(), command: words.clone() }),
-                Some(None) => {}
-                None => config.push(agent.clone()),
-            }
-        }
-        for (name, words) in changes {
-            let Some(words) = words else { continue };
-            if !known.iter().any(|a| a.name == name) {
-                config.push(Agent { name, command: words });
-            }
-        }
+        all[known..].sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
+        config.restore.trust = all.iter().filter_map(|(a, _)| a.resume.clone()).collect();
+        config.agents = all.into_iter().filter(|(_, offered)| *offered).map(|(a, _)| a).collect();
+    }
+
+    /// How to continue an agent, or that nothing does. None if it is neither.
+    fn resume(&self, v: &Value, api: &Table) -> Option<Option<Vec<TrustWord>>> {
+        let Value::Table(words) = v else { return (v.as_boolean() == Some(false)).then_some(None) };
+        let words = words.sequence_values().collect::<mlua::Result<Vec<Value>>>().ok()?;
+        agents::rule(&words, &api.get("uuid").ok()?, &api.get("any").ok()?).map(Some)
     }
 
     /// The command for Review Changes: text for `/bin/sh -c`, or a list of words.
@@ -887,7 +906,8 @@ mod tests {
         assert!(!c.notifications && !c.restore.resume && !c.restore.shell_integration && !c.restore.save_history);
         let is = |w: &str| TrustWord::Is(w.into());
         let rules = [vec![is("nvim"), is("-S"), TrustWord::Any], vec![is("pi"), is("--session"), TrustWord::Uuid]];
-        assert_eq!(c.restore.trust, rules);
+        let default = RestoreSettings::default().trust;
+        assert_eq!(c.restore.trust, [&default[..], &rules].concat());
         assert_eq!(c.light, theme::MOCHA);
         assert_eq!((c.dark.background, c.dark.cursor), (Rgb { r: 1, g: 2, b: 3 }, Rgb { r: 255, g: 255, b: 255 }));
         assert_eq!(c.dark.palette[15], Rgb { r: 0, g: 0, b: 15 });
@@ -1252,9 +1272,15 @@ mod tests {
         assert_eq!(l.config.review, ["lazygit"]);
         assert_eq!(read("ottertty.review = 'git show | cat'").config.review, ["/bin/sh", "-c", "git show | cat"]);
         for (text, want) in [
-            ("agents.Codex = 'codex'", "agents.Codex: expected a list of words or false"),
-            ("agents.Codex = {}", "agents.Codex: expected a list of words or false"),
-            ("agents.Codex = { 1 }", "agents.Codex: expected a list of words or false"),
+            (
+                "agents.Codex = 'codex'",
+                "agents.Codex: expected a list of words, a table with command and resume, or false",
+            ),
+            ("agents.Codex = {}", "agents.Codex: expected a list of words, a table with command and resume, or false"),
+            (
+                "agents.Codex = { 1 }",
+                "agents.Codex: expected a list of words, a table with command and resume, or false",
+            ),
             ("agents = 1", "agents: expected a table"),
             ("review = {}", "review: expected text or a list of words"),
             ("review = false", "review: expected text or a list of words"),
@@ -1265,11 +1291,41 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_says_how_it_continues() {
+        let trust = |text: &str| {
+            let l = read(&format!("local o = ottertty\n{text}"));
+            assert_eq!(l.problems, [""; 0], "{text}");
+            (l.config.agents, l.config.restore.trust)
+        };
+        let is = |w: &str| TrustWord::Is(w.into());
+        let default = RestoreSettings::default().trust;
+        let (all, rules) = trust("o.agents.Mine = { command = { 'mine' }, resume = { 'mine', '-r', o.uuid } }");
+        let mine = vec![is("mine"), is("-r"), TrustWord::Uuid];
+        assert_eq!((all.last().unwrap().name.as_str(), rules.last()), ("Mine", Some(&mine)));
+        assert_eq!(rules.len(), default.len() + 1);
+        // Another command, or not being offered, changes nothing about conversations that run.
+        assert_eq!(trust("o.agents = { ['Claude Code'] = { 'claude', '--continue' }, Codex = false }").1, default);
+        let (all, rules) = trust("o.agents.Codex = { resume = false }");
+        assert_eq!((all.len(), all[1].command.join(" ")), (agents::known().len(), "codex".to_owned()));
+        assert!(rules.len() == default.len() - 1 && rules.iter().all(|r| r[0] != is("codex")));
+        for (text, want) in [
+            ("Codex = { resume = { o.any } }", "agents.Codex.resume: expected false, or a list: a program's name"),
+            ("Codex = { resume = true }", "agents.Codex.resume: expected false, or a list: a program's name"),
+            ("Codex = { start = 1 }", "agents.Codex.start: there is no such setting"),
+            ("New = { resume = { 'new' } }", "agents.New: a new agent needs a command"),
+        ] {
+            let l = read(&format!("local o = ottertty\no.agents = {{ {text} }}"));
+            assert!(l.problems.len() == 1 && l.problems[0].starts_with(want), "{:?}", l.problems);
+            assert_eq!(l.config, Config::default(), "{text}");
+        }
+    }
+
+    #[test]
     fn a_rule_names_its_program() {
         let l = read("local o = ottertty\no.trust()\no.trust(o.any)\no.trust('a', 5)\no.trust('a', {})\no.trust('ok')");
         assert_eq!(l.problems.len(), 4, "{:?}", l.problems);
         assert!(l.problems[1].starts_with("line 3: expected a program's name"), "{:?}", l.problems);
-        assert_eq!(l.config.restore.trust.len(), 1);
+        assert_eq!(l.config.restore.trust.last().unwrap(), &[TrustWord::Is("ok".into())]);
     }
 
     #[test]

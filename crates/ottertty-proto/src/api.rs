@@ -874,9 +874,9 @@ pub struct ReportResumeParams {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RestoreSettings {
-    /// Commands that may start by themselves, in addition to those of known agents. A command
-    /// must match all words of a rule, and the first one can only be `is`.
-    #[serde(default)]
+    /// Commands that may start by themselves; by default those that continue the conversations of
+    /// known agents. A command must match all words of a rule, and the first one can only be `is`.
+    #[serde(default = "agents")]
     pub trust: Vec<Vec<TrustWord>>,
     /// Whether anything starts by itself.
     #[serde(default = "yes")]
@@ -893,9 +893,17 @@ fn yes() -> bool {
     true
 }
 
+/// The same as in the client's agents.lua, for a server that no window has told its settings yet.
+/// These only open a conversation, and then wait for the user.
+fn agents() -> Vec<Vec<TrustWord>> {
+    use TrustWord::{Is, Uuid};
+    let agent = |program: &str, resume: &str| vec![Is(program.into()), Is(resume.into()), Uuid];
+    vec![agent("claude", "--resume"), agent("codex", "resume"), agent("pi", "--session")]
+}
+
 impl Default for RestoreSettings {
     fn default() -> Self {
-        RestoreSettings { trust: vec![], resume: true, save_history: true, shell_integration: true }
+        RestoreSettings { trust: agents(), resume: true, save_history: true, shell_integration: true }
     }
 }
 

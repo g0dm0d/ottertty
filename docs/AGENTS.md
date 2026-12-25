@@ -14,6 +14,15 @@ ottertty report done
 
 **New Agent** (Cmd+Shift+A) starts one of the agents that are installed, in a new tab in the directory of the focused pane. `o.agents` changes a command, leaves an agent out with `false`, or adds one: `{ ["Claude Code"] = { "claude", "--continue" }, Aider = { "aider" } }`.
 
+An agent can also say which command may continue its conversation by itself after a restart. The program has to report that command with [OSC 7577](https://www.superlogical.com/rex/docs/build/program-resume), and every word has to match; `o.uuid` stands for an ID. `resume = false` makes the pane ask first.
+
+```lua
+o.agents.Mine = { command = { "mine" }, resume = { "mine", "--resume", o.uuid } }
+o.agents.Codex = { resume = false }
+```
+
+The agents ottertty knows are written the same way, in [agents.lua](../crates/ottertty-client/src/agents.lua).
+
 **New Agent in a Worktree…** asks for a name, then an agent, and starts it in a new tab in a git worktree with a branch of its own, made from the focused pane's directory, so work that must not touch your files stays out of them. `ottertty worktree add NAME [-- claude]` does the same from the command line and prints the pane's ID; `ottertty worktree rm NAME` closes the panes in it and removes it, refusing while changes are not committed. The branch always stays.
 
 **Send Selection to Agent** (Cmd+Shift+S) pastes the selection into an agent's pane of the same session, without pressing Enter: this is how you point an agent at an error. **Review Changes** (Cmd+Shift+R) opens `o.review` — by default `git status --short; git --paginate diff HEAD` — in a split at the right.

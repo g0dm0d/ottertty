@@ -1,12 +1,6 @@
 //! Which commands may start by themselves.
 use ottertty_proto::api::TrustWord::{self, *};
 
-/// These only open a conversation, and then wait for the user.
-fn built_in() -> [Vec<TrustWord>; 3] {
-    let agent = |program: &str, resume: &str| vec![Is(program.into()), Is(resume.into()), Uuid];
-    [agent("claude", "--resume"), agent("codex", "resume"), agent("pi", "--session")]
-}
-
 /// Whether a rule matches every word.
 pub fn is_trusted(command: &[String], rules: &[Vec<TrustWord>]) -> bool {
     let fits = |rule: &[TrustWord]| {
@@ -19,7 +13,7 @@ pub fn is_trusted(command: &[String], rules: &[Vec<TrustWord>]) -> bool {
                 Any => true,
             })
     };
-    built_in().iter().any(|r| fits(r)) || rules.iter().any(|r| fits(r))
+    rules.iter().any(|r| fits(r))
 }
 
 pub fn is_uuid(word: &str) -> bool {
@@ -40,13 +34,15 @@ mod tests {
         let trusted = |line: &str, rules: &[Vec<TrustWord>]| {
             is_trusted(&line.split(' ').map(String::from).collect::<Vec<_>>(), rules)
         };
-        assert!(trusted(&format!("claude --resume {id}"), &[]));
-        assert!(trusted(&format!("pi --session {id}"), &[]));
+        let agents = ottertty_proto::api::RestoreSettings::default().trust;
+        assert!(trusted(&format!("claude --resume {id}"), &agents));
+        assert!(trusted(&format!("pi --session {id}"), &agents));
+        assert!(!trusted(&format!("claude --resume {id}"), &[]));
         for bad in ["claude", "claude --resume", "claude --resume x", "nvim -S /x"] {
-            assert!(!trusted(bad, &[]), "{bad}");
+            assert!(!trusted(bad, &agents), "{bad}");
         }
-        assert!(!trusted(&format!("claude --resume {id} --dangerously-skip-permissions"), &[]));
-        assert!(!trusted(&format!("/tmp/claude --resume {id}"), &[]));
+        assert!(!trusted(&format!("claude --resume {id} --dangerously-skip-permissions"), &agents));
+        assert!(!trusted(&format!("/tmp/claude --resume {id}"), &agents));
         let mine = [vec![Is("nvim".into()), Is("-S".into()), Any], vec![Any, Any], vec![]];
         assert!(trusted("nvim -S /x", &mine));
         assert!(!trusted("rm x", &mine) && !trusted("nvim -S /x y", &mine));

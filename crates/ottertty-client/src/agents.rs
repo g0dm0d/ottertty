@@ -1,9 +1,11 @@
 //! Coding agents that can be started from the window.
 
+use mlua::{Lua, Table, Value};
+use ottertty_proto::api::TrustWord;
 use std::{
     io::Read,
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{LazyLock, mpsc},
     thread,
     time::Duration,
 };
@@ -13,19 +15,42 @@ use std::{
 pub struct Agent {
     pub name: String,
     pub command: Vec<String>,
+    /// Which command continues a conversation, and so may start by itself after a restart.
+    pub resume: Option<Vec<TrustWord>>,
 }
 
 /// The agents we know about, in the order the window shows them.
 pub fn known() -> Vec<Agent> {
-    let agent = |name: &str, program: &str| Agent { name: name.into(), command: vec![program.into()] };
-    vec![
-        agent("Claude Code", "claude"),
-        agent("Codex", "codex"),
-        agent("OpenCode", "opencode"),
-        agent("omp", "omp"),
-        agent("Pi", "pi"),
-        agent("Gemini", "gemini"),
-    ]
+    static KNOWN: LazyLock<Vec<Agent>> = LazyLock::new(|| read().expect("agents.lua is part of the program"));
+    KNOWN.clone()
+}
+
+fn read() -> mlua::Result<Vec<Agent>> {
+    let lua = Lua::new();
+    let (o, uuid, any) = (lua.create_table()?, lua.create_table()?, lua.create_table()?);
+    o.set("uuid", &uuid)?;
+    o.set("any", &any)?;
+    let all: Vec<Table> = lua.load(include_str!("agents.lua")).set_name("=agents.lua").call(o)?;
+    let agent = |t: Table| {
+        let resume: Option<Vec<Value>> = t.get("resume")?;
+        let resume = resume.map(|words| {
+            rule(&words, &uuid, &any).ok_or_else(|| mlua::Error::runtime("resume: expected a program's name first"))
+        });
+        Ok(Agent { name: t.get("name")?, command: t.get("command")?, resume: resume.transpose()? })
+    };
+    all.into_iter().map(agent).collect()
+}
+
+/// The rule that some words in Lua stand for. It has to name its program.
+pub(crate) fn rule(words: &[Value], uuid: &Table, any: &Table) -> Option<Vec<TrustWord>> {
+    let word = |w: &Value| match w {
+        Value::String(text) => Some(TrustWord::Is(text.to_string_lossy())),
+        Value::Table(t) if t == uuid => Some(TrustWord::Uuid),
+        Value::Table(t) if t == any => Some(TrustWord::Any),
+        _ => None,
+    };
+    let rule = words.iter().map(word).collect::<Option<Vec<_>>>()?;
+    matches!(rule.first(), Some(TrustWord::Is(p)) if !p.is_empty()).then_some(rule)
 }
 
 /// The agents whose program the user's login shell finds, in the same order. An app started from
@@ -116,7 +141,7 @@ mod tests {
     }
 
     fn agent(name: &str, program: &str) -> Agent {
-        Agent { name: name.into(), command: vec![program.into(), "--flag".into()] }
+        Agent { name: name.into(), command: vec![program.into(), "--flag".into()], resume: None }
     }
 
     #[test]
@@ -129,6 +154,13 @@ mod tests {
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
         assert_eq!(names, ["Pi", "Claude Code"]);
         assert_eq!(found[1].command, ["claude", "--flag"]);
+    }
+
+    /// A server that no window has talked to yet uses its own copy.
+    #[test]
+    fn the_server_trusts_the_same_agents() {
+        let rules: Vec<_> = known().into_iter().filter_map(|a| a.resume).collect();
+        assert_eq!(rules, ottertty_proto::api::RestoreSettings::default().trust);
     }
 
     #[test]

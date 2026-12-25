@@ -54,6 +54,8 @@ local o = ottertty
 
 -- The agents that "New Agent…" offers: a list of words to start each with, or false to leave one out.
 -- o.agents = { ["Claude Code"] = { "claude", "--continue" }, Aider = { "aider" } }
+-- With the command that may continue a conversation by itself after a restart; o.uuid is its ID:
+-- o.agents.Mine = { command = { "mine" }, resume = { "mine", "--resume", o.uuid } }
 
 -- The words "Review Changes" runs in a pane of its own; text is a line for sh. By default:
 -- o.review = { "/bin/sh", "-c", "git status --short; git --paginate diff HEAD" }
