@@ -7,7 +7,39 @@ An open source, native terminal multiplexer written in Rust. *Otter* + *TTY*.
 - **People, scripts and agents use the same CLI.** Whatever the window does, `ottertty` does too, with `--json`.
 - **Native.** GPUI for the window and Ghostty's terminal core. No web view, no account, no telemetry.
 
+![Claude Code starts a server and the tests in panes next to it, and fixes the test that fails](assets/demo/agent.gif)
+
+*Claude Code uses the terminal it runs in: it starts the server and the tests in panes you can see, reads what they print, and fixes the bug.*
+
 **Status:** early development, macOS on Apple Silicon. The server and the CLI also run on Linux; the window there comes later.
+
+## What it does
+
+### Shows which agent needs you
+
+Cmd+B opens the sidebar with all sessions and their agents, Cmd+J goes to the next one that waits for you, and Cmd+I lists what all of them say. [More about agents](docs/AGENTS.md)
+
+![The sidebar shows three agents; Cmd+J goes to the one with a question](assets/demo/inbox.gif)
+
+### Has a shortcut for everything
+
+Splits, tabs, zoom and floating panes, and [your own functions](docs/SETTINGS.md) on any key, such as lazygit over your work. Cmd+P finds the rest. [All keys](docs/GUIDE.md#the-window)
+
+![Panes are split, zoomed and resized, and lazygit opens in a floating pane](assets/demo/panes.gif)
+
+### Keeps programs running without a window
+
+![The app quits and is opened again; the server in it went on](assets/demo/survive.gif)
+
+### Does the same from scripts
+
+![ottertty split, run --wait, search and ls in a shell](assets/demo/cli.gif)
+
+### Looks the way you want
+
+Choose a look and a theme from the palette and see each one as you move through the list, or [write your own](docs/SETTINGS.md#looks), as in these recordings.
+
+![Looks and themes change while moving through the palette](assets/demo/looks.gif)
 
 ## Install
 
