@@ -4,6 +4,7 @@ use crate::{
     carry::{DraggedPane, Zone},
     dress::{self, Above, Colors, Dress},
     float::HeldFloat,
+    keyboard::Trail,
     logins,
     menu::*,
     moves::{self, Moves, Skin},
@@ -50,7 +51,7 @@ const MIN_CELLS: (f32, f32) = (10., 3.);
 const STEP: (f32, f32) = (4., 2.);
 /// How long a message about something that didn't work stays.
 const MESSAGE: Duration = Duration::from_secs(4);
-const SHELLS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"];
+pub(crate) const SHELLS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"];
 /// The first line of the greeting: the keys the defaults give the palette, a tab, and a split.
 const GREETING: &str = if cfg!(target_os = "macos") {
     "Welcome to ottertty. Cmd+P finds every command, Cmd+T opens a tab, Cmd+D splits."
@@ -64,6 +65,7 @@ pub struct WindowView {
     /// Where the shown session is.
     pub(crate) here: Address,
     pub(crate) workspace: Option<Workspace>,
+    pub(crate) trail: Trail,
     /// Every pane that has been shown, by ID.
     pub(crate) views: HashMap<String, Entity<TerminalView>>,
     pub(crate) arrangement: Arrangement,
@@ -272,6 +274,7 @@ impl WindowView {
             servers: vec![Server::new(home.clone())],
             here,
             workspace: None,
+            trail: Trail::default(),
             views: HashMap::new(),
             arrangement: Arrangement::default(),
             float_area: Rect::default(),
@@ -830,6 +833,7 @@ impl WindowView {
     /// Makes the terminals match the session: which exist, which are visible, which has the focus.
     pub(crate) fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(w) = &self.workspace else { return };
+        self.trail.note(w.pane());
         self.views.retain(|id, _| w.session.panes().any(|p| p.id == *id));
         let tab = w.tab();
         let seen = |p: &str| tab.shows(p);
@@ -1114,7 +1118,7 @@ impl WindowView {
         }
     }
 
-    fn focus(&mut self, pane: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn focus(&mut self, pane: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(w) = &mut self.workspace {
             w.focus(pane);
         }
@@ -1162,30 +1166,8 @@ impl WindowView {
     /// Closes the focused pane. Asks first if that would end more than an idle shell.
     fn close_pane(&mut self, _: &ClosePane, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pane) = self.workspace.as_ref().map(|w| w.pane().to_owned()) else { return window.remove_window() };
-        let (id, here) = (pane.clone(), self.here.clone());
-        // The session only says what ran when it last changed, so this asks again.
-        let running = cx.background_executor().spawn(async move {
-            let mut client = Client::connect(&here).ok()?;
-            let p: ProcessInfo = client.call(Call::PaneProcess(PaneParams { target: target(&id) })).ok()?;
-            let idle = p.exit.is_some() || (p.pid == p.foreground_pid && SHELLS.contains(&p.command.as_str()));
-            (!idle).then_some(p.command)
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            if let Some(command) = running.await {
-                let question = format!("Close the pane and end \"{command}\"?");
-                let answer = cx.update(|window, cx| {
-                    window.prompt(PromptLevel::Warning, &question, None, &["Close", "Cancel"], cx)
-                });
-                let Ok(answer) = answer else { return };
-                if answer.await != Ok(0) {
-                    return;
-                }
-            }
-            let _ = this.update(cx, |this, _| {
-                this.change(|_| Some(Call::PaneClose(PaneParams { target: target(&pane) })));
-            });
-        })
-        .detach();
+        let call = Call::PaneClose(PaneParams { target: target(&pane) });
+        self.close_all("pane", vec![pane], call, window, cx);
     }
 
     /// Shows the tab `by` places away, going around at the ends.
@@ -2285,6 +2267,7 @@ impl Render for WindowView {
             // Below 1 the background lets what is behind the window show through.
             .bg(colors.backdrop.opacity(opacity))
             .when_some(font, |d, font| d.font_family(font))
+            .map(|d| Self::keyboard(d, cx))
             .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::open_palette))
@@ -2321,6 +2304,8 @@ impl Render for WindowView {
             .on_action(cx.listener(Self::ask_reopen))
             .on_action(cx.listener(|this, _: &NewSession, window, cx| this.new_session(this.here.clone(), window, cx)))
             .on_action(cx.listener(|this, _: &SplitRight, window, cx| this.split(Side::Right, window, cx)))
+            .on_action(cx.listener(|this, _: &SplitLeft, window, cx| this.split(Side::Left, window, cx)))
+            .on_action(cx.listener(|this, _: &SplitUp, window, cx| this.split(Side::Up, window, cx)))
             .on_action(cx.listener(|this, _: &SplitDown, window, cx| this.split(Side::Down, window, cx)))
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.step_tab(1, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, window, cx| this.step_tab(-1, window, cx)))

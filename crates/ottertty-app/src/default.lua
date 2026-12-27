@@ -103,6 +103,8 @@ local o = ottertty
 -- A shortcut runs a command of the app, or a function.
 -- o.bind("cmd-d", "split_right")
 -- o.unbind("cmd-k")
+-- Several keys one after another work, too:
+-- o.bind("ctrl-a h", "focus_left")
 -- o.bind("cmd-g", function()
 --   o.split("right", { command = { "lazygit" }, directory = o.pane().directory })
 -- end, "Lazygit")

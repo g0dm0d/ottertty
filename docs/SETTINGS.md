@@ -39,6 +39,39 @@ end, "Floating Lazygit")
 - **Choose Theme…** in the palette previews each theme as you move through the list and keeps the chosen one on Enter; Esc goes back, and the message it shows says which line of `config.lua` keeps the theme for good.
 - `require("name")` loads `name.lua` from the same folder. The script runs with your rights, like a shell's startup file.
 
+## Keys
+
+`o.bind` takes one shortcut, or several keys to press one after another. The first needs Ctrl, Alt, Shift or Cmd, or is an F key; those after it can be plain letters:
+
+```lua
+local prefix = "ctrl-a "                              -- like tmux
+for key, side in pairs { h = "left", j = "down", k = "up", l = "right" } do
+  o.bind(prefix .. key, "focus_" .. side)
+  o.bind(prefix .. "shift-" .. key, "move_" .. side)
+  o.bind(prefix .. "ctrl-" .. key, "divider_" .. side)
+end
+o.bind(prefix .. "v", "split_right")
+o.bind(prefix .. "s", "split_down")
+o.bind(prefix .. "z", "zoom_pane")
+o.bind(prefix .. "tab", "recent_tab")
+o.bind(prefix .. "a", function() o.send("\x01") end)  -- Ctrl+A for the program itself
+```
+
+After the first key, ottertty waits for the next one. If nothing is bound to what you pressed, all of it goes to the program. When one shortcut is the beginning of another, the later line counts: `o.bind("ctrl-b h", …)` takes Ctrl+B from the sidebar on Linux.
+
+These commands have no key of their own at first:
+
+| Commands | |
+|---|---|
+| `split_left`, `split_up`, `even_panes` | split to the other sides; give all panes of a split the same space |
+| `focus_next`, `focus_previous`, `recent_pane` | the panes in order; back to the one before |
+| `move_to_next_tab`, `move_to_previous_tab`, `move_to_new_tab` | take the pane to another tab |
+| `recent_tab`, `move_tab_first`, `move_tab_last`, `close_tab` | |
+| `recent_session`, `close_session` | |
+| `scroll_line_up`, `scroll_half_up`, `scroll_page_up`, and the same with `_down` | |
+
+On macOS H, J, K and L work like the arrows with Cmd+Option (focus), Cmd+Option+Shift (move the pane) and Cmd+Ctrl (move the divider). On Linux they don't at first: those keys belong to Emacs and to some desktops.
+
 ## Windows, mouse and shell
 
 ```lua

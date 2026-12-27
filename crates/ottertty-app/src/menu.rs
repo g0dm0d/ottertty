@@ -45,29 +45,45 @@ commands! {
     "rename_tab" "Rename Tab…" RenameTab [], [];
     "next_tab" "Next Tab" NextTab ["cmd-shift-]", "ctrl-tab"], ["ctrl-tab", "ctrl-pagedown"];
     "previous_tab" "Previous Tab" PreviousTab ["cmd-shift-[", "ctrl-shift-tab"], ["ctrl-shift-tab", "ctrl-pageup"];
+    "move_tab_left" "Move Tab Left" MoveTabLeft ["cmd-alt-["], ["alt-shift-pageup"];
+    "move_tab_right" "Move Tab Right" MoveTabRight ["cmd-alt-]"], ["alt-shift-pagedown"];
+    "move_tab_first" "Move Tab to the Start" MoveTabFirst [], [];
+    "move_tab_last" "Move Tab to the End" MoveTabLast [], [];
+    "recent_tab" "Recent Tab" RecentTab [], [];
+    "close_tab" "Close Tab" CloseTab [], [];
     "last_tab" "Last Tab" LastTab ["cmd-9"], ["ctrl-9"];
     "next_session" "Next Session" NextSession ["cmd-shift-down"], ["ctrl-shift-pagedown"];
     "previous_session" "Previous Session" PreviousSession ["cmd-shift-up"], ["ctrl-shift-pageup"];
+    "recent_session" "Recent Session" RecentSession [], [];
+    "close_session" "Close Session" CloseSession [], [];
     "split_right" "Split Right" SplitRight ["cmd-d"], ["ctrl-shift-d"];
     "split_down" "Split Down" SplitDown ["cmd-shift-d"], ["ctrl-shift-e"];
+    "split_left" "Split Left" SplitLeft [], [];
+    "split_up" "Split Up" SplitUp [], [];
+    "even_panes" "Make Panes Even" EvenPanes [], [];
     "turn_layout" "Turn Layout" TurnLayout ["cmd-r"], ["ctrl-alt-r"];
     "zoom_pane" "Zoom Pane" ZoomPane ["cmd-shift-enter"], ["ctrl-shift-enter"];
     "floating_pane" "Floating Pane" ToggleFloating ["cmd-e"], ["ctrl-shift-y"];
     "new_floating_pane" "New Floating Pane" NewFloating [], [];
     "put_in_layout" "Put Floating Pane into Layout" PutInLayout [], [];
     "move_to_new_tab" "Move Pane to New Tab" MoveToNewTab [], [];
-    "focus_left" "Focus Left" FocusLeft ["cmd-alt-left"], ["ctrl-alt-left"];
-    "focus_right" "Focus Right" FocusRight ["cmd-alt-right"], ["ctrl-alt-right"];
-    "focus_up" "Focus Up" FocusUp ["cmd-alt-up"], ["ctrl-alt-up"];
-    "focus_down" "Focus Down" FocusDown ["cmd-alt-down"], ["ctrl-alt-down"];
-    "move_left" "Move Pane Left" MoveLeft ["cmd-alt-shift-left"], ["alt-shift-left"];
-    "move_right" "Move Pane Right" MoveRight ["cmd-alt-shift-right"], ["alt-shift-right"];
-    "move_up" "Move Pane Up" MoveUp ["cmd-alt-shift-up"], ["alt-shift-up"];
-    "move_down" "Move Pane Down" MoveDown ["cmd-alt-shift-down"], ["alt-shift-down"];
-    "divider_left" "Move Divider Left" DividerLeft ["cmd-ctrl-left"], ["ctrl-alt-shift-left"];
-    "divider_right" "Move Divider Right" DividerRight ["cmd-ctrl-right"], ["ctrl-alt-shift-right"];
-    "divider_up" "Move Divider Up" DividerUp ["cmd-ctrl-up"], ["ctrl-alt-shift-up"];
-    "divider_down" "Move Divider Down" DividerDown ["cmd-ctrl-down"], ["ctrl-alt-shift-down"];
+    "move_to_next_tab" "Move Pane to Next Tab" MoveToNextTab [], [];
+    "move_to_previous_tab" "Move Pane to Previous Tab" MoveToPreviousTab [], [];
+    "focus_next" "Focus Next Pane" FocusNext [], [];
+    "focus_previous" "Focus Previous Pane" FocusPrevious [], [];
+    "recent_pane" "Recent Pane" RecentPane [], [];
+    "focus_left" "Focus Left" FocusLeft ["cmd-alt-h", "cmd-alt-left"], ["ctrl-alt-left"];
+    "focus_right" "Focus Right" FocusRight ["cmd-alt-l", "cmd-alt-right"], ["ctrl-alt-right"];
+    "focus_up" "Focus Up" FocusUp ["cmd-alt-k", "cmd-alt-up"], ["ctrl-alt-up"];
+    "focus_down" "Focus Down" FocusDown ["cmd-alt-j", "cmd-alt-down"], ["ctrl-alt-down"];
+    "move_left" "Move Pane Left" MoveLeft ["cmd-alt-shift-h", "cmd-alt-shift-left"], ["alt-shift-left"];
+    "move_right" "Move Pane Right" MoveRight ["cmd-alt-shift-l", "cmd-alt-shift-right"], ["alt-shift-right"];
+    "move_up" "Move Pane Up" MoveUp ["cmd-alt-shift-k", "cmd-alt-shift-up"], ["alt-shift-up"];
+    "move_down" "Move Pane Down" MoveDown ["cmd-alt-shift-j", "cmd-alt-shift-down"], ["alt-shift-down"];
+    "divider_left" "Move Divider Left" DividerLeft ["cmd-ctrl-h", "cmd-ctrl-left"], ["ctrl-alt-shift-left"];
+    "divider_right" "Move Divider Right" DividerRight ["cmd-ctrl-l", "cmd-ctrl-right"], ["ctrl-alt-shift-right"];
+    "divider_up" "Move Divider Up" DividerUp ["cmd-ctrl-k", "cmd-ctrl-up"], ["ctrl-alt-shift-up"];
+    "divider_down" "Move Divider Down" DividerDown ["cmd-ctrl-j", "cmd-ctrl-down"], ["ctrl-alt-shift-down"];
     "close_pane" "Close Pane" ClosePane ["cmd-w"], ["ctrl-shift-w"];
     "reopen_last" "Reopen Last Closed" ReopenLast ["cmd-shift-t"], ["ctrl-shift-t"];
     "reopen_closed" "Reopen Closed…" ReopenClosed [], [];
@@ -81,9 +97,16 @@ commands! {
     "next_prompt" "Next Prompt" NextPrompt ["cmd-down"], ["ctrl-shift-down"];
     "scroll_to_top" "Scroll to Top" ScrollToTop ["cmd-home"], ["ctrl-shift-home"];
     "scroll_to_bottom" "Scroll to Bottom" ScrollToBottom ["cmd-end"], ["ctrl-shift-end"];
+    "scroll_line_up" "Scroll Line Up" ScrollLineUp [], [];
+    "scroll_line_down" "Scroll Line Down" ScrollLineDown [], [];
+    "scroll_half_up" "Scroll Half a Page Up" ScrollHalfUp [], [];
+    "scroll_half_down" "Scroll Half a Page Down" ScrollHalfDown [], [];
+    "scroll_page_up" "Scroll Page Up" ScrollPageUp [], [];
+    "scroll_page_down" "Scroll Page Down" ScrollPageDown [], [];
     "larger_font" "Larger Font" LargerFont ["cmd-=", "cmd-+"], ["ctrl-=", "ctrl-shift-="];
     "smaller_font" "Smaller Font" SmallerFont ["cmd--"], ["ctrl--"];
     "default_font" "Default Font Size" DefaultFont ["cmd-0"], ["ctrl-0"];
+    "fullscreen" "Full Screen" Fullscreen ["cmd-ctrl-f"], [];
     "choose_theme" "Choose Theme…" ChooseTheme [], [];
     "choose_look" "Choose Look…" ChooseLook [], [];
     "choose_font" "Choose Font…" ChooseFont [], [];
@@ -144,9 +167,13 @@ pub fn stroke(key: &str) -> Option<Keystroke> {
     Keystroke::parse_with_os(key, OS).ok()
 }
 
-pub fn is_key(key: &str) -> bool {
-    // Without a modifier it would take a letter away from every program.
-    stroke(key).is_some_and(|k| k.modifiers.modified() || (k.key.starts_with('f') && k.key.len() > 1))
+/// Whether it is a shortcut, or several keys to press one after another, like `ctrl-a h`.
+pub fn is_key(keys: &str) -> bool {
+    let mut strokes = keys.split_whitespace().map(stroke);
+    // Without a modifier the first one would take a letter away from every program.
+    let first = strokes.next().flatten();
+    first.is_some_and(|k| k.modifiers.modified() || (k.key.starts_with('f') && k.key.len() > 1))
+        && strokes.all(|k| k.is_some_and(|k| !k.is_modifier_key()))
 }
 
 /// The ways the system may report a key. With Shift, it can count as the other character on it.
@@ -163,13 +190,30 @@ fn forms(key: &str) -> Vec<Keystroke> {
     shifted.into_iter().chain([k]).collect()
 }
 
+/// The same for keys pressed one after another: every way to write the whole of it.
+fn sequences(keys: &str) -> Vec<Vec<Keystroke>> {
+    keys.split_whitespace().map(forms).fold(vec![vec![]], |all, next| {
+        all.iter().flat_map(|a| next.iter().map(|k| [a.as_slice(), std::slice::from_ref(k)].concat())).collect()
+    })
+}
+
+/// Whether one begins with the other. The shorter one would have to wait whether the longer one follows.
+fn overlap(a: &[Keystroke], b: &[Keystroke]) -> bool {
+    a.iter().zip(b).all(|(a, b)| same(a, b))
+}
+
+fn same(a: &Keystroke, b: &Keystroke) -> bool {
+    (&a.key, a.modifiers) == (&b.key, b.modifiers)
+}
+
 /// Sets all shortcuts, the usual ones and then those from the settings, and the menu, which shows them.
 pub fn install(binds: &[(String, Job)], cx: &mut App) {
     let mac = cfg!(target_os = "macos");
-    let mut all: Vec<(Keystroke, Box<dyn Action>)> = vec![];
+    let mut all: Vec<(Vec<Keystroke>, Box<dyn Action>)> = vec![];
     let mut add = |key: &str, action: Option<Box<dyn Action>>| {
-        for k in forms(key) {
-            all.retain(|(old, _)| (&old.key, old.modifiers) != (&k.key, k.modifiers));
+        for k in sequences(key) {
+            // The later one counts. Taking a key away leaves longer and shorter ones alone.
+            all.retain(|(old, _)| !overlap(old, &k) || (action.is_none() && old.len() != k.len()));
             all.extend(action.as_ref().map(|a| (k, a.boxed_clone())));
         }
     };
@@ -195,8 +239,9 @@ pub fn install(binds: &[(String, Job)], cx: &mut App) {
         add(key, action);
     }
     cx.clear_key_bindings();
+    let written = |k: &[Keystroke]| k.iter().map(|k| k.unparse(OS)).collect::<Vec<_>>().join(" ");
     let bindings: Vec<_> =
-        all.into_iter().filter_map(|(k, a)| KeyBinding::load(&k.unparse(OS), a, None, false, None, cx).ok()).collect();
+        all.into_iter().filter_map(|(k, a)| KeyBinding::load(&written(&k), a, None, false, None, cx).ok()).collect();
     cx.bind_keys(bindings);
     set_menus(cx);
 }
@@ -247,9 +292,12 @@ fn set_menus(cx: &App) {
                 &[
                     "zoom_pane",
                     "turn_layout",
+                    "even_panes",
                     "floating_pane",
                     "next_tab",
                     "previous_tab",
+                    "move_tab_left",
+                    "move_tab_right",
                     "next_session",
                     "previous_session",
                 ],
@@ -272,7 +320,7 @@ fn set_menus(cx: &App) {
 #[cfg(test)]
 mod tests {
     // Not everything: GPUI has its own `test`.
-    use super::{COMMANDS, Command, forms, is_key, names};
+    use super::{COMMANDS, Command, forms, is_key, names, overlap, sequences};
 
     #[test]
     fn every_command_has_its_own_name_and_shortcuts() {
@@ -301,11 +349,28 @@ mod tests {
             ("a", false),
             ("cmd", false),
             ("", false),
+            ("ctrl-a h", true),
+            ("ctrl-a ctrl-shift-h space", true),
+            ("h ctrl-a", false),
+            ("ctrl-a cmd", false),
         ] {
             assert_eq!(is_key(key), good, "{key}");
         }
         let forms = |k| forms(k).into_iter().map(|k| (k.key, k.modifiers.shift)).collect::<Vec<_>>();
         assert_eq!(forms("cmd-shift-]"), [("}".to_owned(), false), ("]".to_owned(), true)]);
         assert_eq!(forms("cmd-shift-d"), [("d".to_owned(), true)]);
+    }
+
+    #[test]
+    fn sequences_have_all_forms_and_overlap_with_their_beginning() {
+        let keys = |s| {
+            let all = sequences(s).into_iter();
+            all.map(|s| s.into_iter().map(|k| k.key).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
+        };
+        assert_eq!(keys("ctrl-a h"), ["a h"]);
+        assert_eq!(keys("ctrl-a shift-\\"), ["a |", "a \\"]);
+        let clash = |a, b| overlap(&sequences(a)[0], &sequences(b)[0]);
+        assert!(clash("ctrl-b", "ctrl-b h") && clash("ctrl-b h", "ctrl-b") && clash("ctrl-b h", "ctrl-b h"));
+        assert!(!clash("ctrl-b h", "ctrl-b l") && !clash("ctrl-b", "b"));
     }
 }

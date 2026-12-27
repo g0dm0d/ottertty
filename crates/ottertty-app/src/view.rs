@@ -303,6 +303,12 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// A page is one line less than there are, so that one stays in sight.
+    fn scroll_pages(&mut self, pages: f32, cx: &mut Context<Self>) {
+        let page = self.look.rows.saturating_sub(1).max(1) as f32;
+        self.act(cx, |s| s.scroll(Scroll::Lines((page * pages).round() as isize)));
+    }
+
     fn key_down(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus.is_focused(window) {
             // For the search bar.
@@ -665,6 +671,12 @@ impl Render for TerminalView {
             }))
             .on_action(cx.listener(|this, _: &PreviousPrompt, _, cx| this.act(cx, |s| s.scroll(Scroll::Prompt(-1)))))
             .on_action(cx.listener(|this, _: &NextPrompt, _, cx| this.act(cx, |s| s.scroll(Scroll::Prompt(1)))))
+            .on_action(cx.listener(|this, _: &ScrollLineUp, _, cx| this.act(cx, |s| s.scroll(Scroll::Lines(-1)))))
+            .on_action(cx.listener(|this, _: &ScrollLineDown, _, cx| this.act(cx, |s| s.scroll(Scroll::Lines(1)))))
+            .on_action(cx.listener(|this, _: &ScrollHalfUp, _, cx| this.scroll_pages(-0.5, cx)))
+            .on_action(cx.listener(|this, _: &ScrollHalfDown, _, cx| this.scroll_pages(0.5, cx)))
+            .on_action(cx.listener(|this, _: &ScrollPageUp, _, cx| this.scroll_pages(-1., cx)))
+            .on_action(cx.listener(|this, _: &ScrollPageDown, _, cx| this.scroll_pages(1., cx)))
             .on_action(cx.listener(|this, _: &ScrollToTop, _, cx| this.act(cx, |s| s.scroll(Scroll::Top))))
             .on_action(cx.listener(|this, _: &ScrollToBottom, _, cx| this.act(cx, |s| s.scroll(Scroll::Bottom))))
             // Not on_drop: that ignores files when a key was the last input before them.

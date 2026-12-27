@@ -19,14 +19,15 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+D, Cmd+Shift+D | split right, split down |
 | Cmd+R | turn the tab's layout: panes side by side go one above another, and back |
 | Cmd+E | show a floating pane over the others, or hide it; its program goes on |
-| Cmd+Option+arrows | focus the pane on that side |
-| Cmd+Option+Shift+arrows | move the pane: it trades places with the one on that side |
-| Cmd+Ctrl+arrows | move the divider, or the floating pane; the mouse works too |
+| Cmd+Option+H, J, K, L or arrows | focus the pane on that side |
+| Cmd+Option+Shift+H, J, K, L or arrows | move the pane: it trades places with the one on that side |
+| Cmd+Ctrl+H, J, K, L or arrows | move the divider, or the floating pane; the mouse works too |
 | drag the bar at the top of a pane | to an edge of another pane: go next to it; to its middle: trade places; to a tab, to + or to a session in the sidebar: go there |
 | Option+Left, Option+Right | one word back or forward, as the shells read it |
 | Cmd+Left, Cmd+Right, Cmd+Backspace | the start and the end of the line, and delete up to the start |
 | Cmd+Shift+Enter | zoom the pane, and back |
 | Cmd+1 to Cmd+8, Cmd+9 | a tab by number, the last tab |
+| Cmd+Option+[, Cmd+Option+] | move the tab to the left or right |
 | Cmd+Shift+Down, Cmd+Shift+Up | the session after or before this one |
 | Cmd+Up, Cmd+Down | the previous or next prompt, as the shells mark them |
 | Cmd+Ctrl+1 to Cmd+Ctrl+8 | a session by number |
@@ -35,7 +36,10 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+W | close the pane and **end its program** |
 | Cmd+Shift+T | open again what was closed last, and what was closed before that |
 | Cmd+Shift+W, Cmd+Q | close the window, quit; programs keep running |
+| Cmd+Ctrl+F | full screen, and back |
 | Cmd+, | open the settings |
+
+Many more commands have no key yet and wait for one of yours, also for several keys one after another, as in tmux, Vim and Emacs: see [Keys](SETTINGS.md#keys).
 
 On Linux Ctrl stands where Cmd is, with Shift added (Ctrl+Shift+P, Ctrl+Shift+D), because Ctrl without Shift belongs to the programs. Keys that programs hardly use go without Shift:
 
@@ -50,6 +54,8 @@ On Linux Ctrl stands where Cmd is, with Shift added (Ctrl+Shift+P, Ctrl+Shift+D)
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp | the next or previous tab |
 | Ctrl+Alt+arrows | focus the pane on that side |
 | Alt+Shift+arrows | move the pane to that side |
+| Ctrl+Alt+Shift+arrows | move the divider, or the floating pane |
+| Alt+Shift+PageUp, Alt+Shift+PageDown | move the tab to the left or right |
 | Ctrl+Alt+R | turn the tab's layout |
 | Ctrl+=, Ctrl+-, Ctrl+0 | larger, smaller and the usual font size |
 | Ctrl+, | open the settings |
