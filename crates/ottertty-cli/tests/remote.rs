@@ -201,7 +201,10 @@ fn it_installs_itself_there() {
     assert!(r.ok(&["ls"]).contains("x"));
 
     // An old one that has no way in.
-    fs::write(bin.join("ottertty"), "#!/bin/sh\nexit 2\n").unwrap();
+    // Beside it and then over it: Linux refuses to write into the program the server runs.
+    fs::write(bin.join("old"), "#!/bin/sh\nexit 2\n").unwrap();
+    fs::set_permissions(bin.join("old"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::rename(bin.join("old"), bin.join("ottertty")).unwrap();
     let o = r.output(&["ls"]);
     assert!(error(&o).contains("too old") && error(&o).contains("server install"), "{}", error(&o));
     r.ok(&["server", "install"]);

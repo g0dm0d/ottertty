@@ -9,7 +9,8 @@ pub struct Command {
     pub title: &'static str,
     /// The usual shortcuts. The first one is shown.
     mac: &'static [&'static str],
-    /// Where there is no Cmd, Ctrl belongs to the programs, so Shift is added.
+    /// Where there is no Cmd, Ctrl belongs to the programs, so Shift is added, except for keys that
+    /// programs hardly use: Ctrl+T, Ctrl+F, Ctrl+B, the digits, the font sizes, Ctrl+, and Ctrl+PageUp/PageDown.
     other: &'static [&'static str],
     pub action: fn() -> Box<dyn Action>,
 }
@@ -31,7 +32,7 @@ commands! {
     "command_palette" "Command Palette" OpenPalette ["cmd-p", "cmd-shift-p"], ["ctrl-shift-p"];
     "inbox" "Inbox" OpenInbox ["cmd-i"], ["ctrl-shift-i"];
     "next_waiting" "Go to Next Waiting" NextWaiting ["cmd-j"], ["ctrl-shift-j"];
-    "sidebar" "Sidebar" ToggleSidebar ["cmd-b"], ["ctrl-shift-b"];
+    "sidebar" "Sidebar" ToggleSidebar ["cmd-b"], ["ctrl-b"];
     "new_session" "New Session" NewSession ["cmd-n"], ["ctrl-shift-n"];
     "new_window" "New Window" NewWindow ["cmd-alt-n"], ["ctrl-alt-n"];
     "session_in_new_window" "Open Session in New Window…" SessionInWindow [], [];
@@ -40,11 +41,11 @@ commands! {
     "forget_host" "Remove Host…" ForgetHost [], [];
     "forward_port" "Forward Port…" ForwardPort [], [];
     "rename_session" "Rename Session…" RenameSession [], [];
-    "new_tab" "New Tab" NewTab ["cmd-t"], ["ctrl-shift-t"];
+    "new_tab" "New Tab" NewTab ["cmd-t"], ["ctrl-t"];
     "rename_tab" "Rename Tab…" RenameTab [], [];
-    "next_tab" "Next Tab" NextTab ["cmd-shift-]", "ctrl-tab"], ["ctrl-tab"];
-    "previous_tab" "Previous Tab" PreviousTab ["cmd-shift-[", "ctrl-shift-tab"], ["ctrl-shift-tab"];
-    "last_tab" "Last Tab" LastTab ["cmd-9"], ["alt-9"];
+    "next_tab" "Next Tab" NextTab ["cmd-shift-]", "ctrl-tab"], ["ctrl-tab", "ctrl-pagedown"];
+    "previous_tab" "Previous Tab" PreviousTab ["cmd-shift-[", "ctrl-shift-tab"], ["ctrl-shift-tab", "ctrl-pageup"];
+    "last_tab" "Last Tab" LastTab ["cmd-9"], ["ctrl-9"];
     "next_session" "Next Session" NextSession ["cmd-shift-down"], ["ctrl-shift-pagedown"];
     "previous_session" "Previous Session" PreviousSession ["cmd-shift-up"], ["ctrl-shift-pageup"];
     "split_right" "Split Right" SplitRight ["cmd-d"], ["ctrl-shift-d"];
@@ -63,25 +64,25 @@ commands! {
     "divider_up" "Move Divider Up" DividerUp ["cmd-ctrl-up"], ["ctrl-alt-shift-up"];
     "divider_down" "Move Divider Down" DividerDown ["cmd-ctrl-down"], ["ctrl-alt-shift-down"];
     "close_pane" "Close Pane" ClosePane ["cmd-w"], ["ctrl-shift-w"];
-    "reopen_last" "Reopen Last Closed" ReopenLast ["cmd-shift-t"], [];
+    "reopen_last" "Reopen Last Closed" ReopenLast ["cmd-shift-t"], ["ctrl-shift-t"];
     "reopen_closed" "Reopen Closed…" ReopenClosed [], [];
     "close_window" "Close Window" CloseWindow ["cmd-shift-w"], [];
     "copy" "Copy" Copy ["cmd-c"], ["ctrl-shift-c"];
     "paste" "Paste" Paste ["cmd-v"], ["ctrl-shift-v"];
-    "find" "Find" Find ["cmd-f"], ["ctrl-shift-f"];
-    "find_everywhere" "Find in All Panes…" FindEverywhere ["cmd-shift-f"], [];
+    "find" "Find" Find ["cmd-f"], ["ctrl-f"];
+    "find_everywhere" "Find in All Panes…" FindEverywhere ["cmd-shift-f"], ["ctrl-shift-f"];
     "clear" "Clear Screen and History" Clear ["cmd-k"], ["ctrl-shift-k"];
     "previous_prompt" "Previous Prompt" PreviousPrompt ["cmd-up"], ["ctrl-shift-up"];
     "next_prompt" "Next Prompt" NextPrompt ["cmd-down"], ["ctrl-shift-down"];
     "scroll_to_top" "Scroll to Top" ScrollToTop ["cmd-home"], ["ctrl-shift-home"];
     "scroll_to_bottom" "Scroll to Bottom" ScrollToBottom ["cmd-end"], ["ctrl-shift-end"];
-    "larger_font" "Larger Font" LargerFont ["cmd-=", "cmd-+"], ["ctrl-shift-="];
-    "smaller_font" "Smaller Font" SmallerFont ["cmd--"], ["ctrl-shift--"];
-    "default_font" "Default Font Size" DefaultFont ["cmd-0"], ["ctrl-shift-0"];
+    "larger_font" "Larger Font" LargerFont ["cmd-=", "cmd-+"], ["ctrl-=", "ctrl-shift-="];
+    "smaller_font" "Smaller Font" SmallerFont ["cmd--"], ["ctrl--"];
+    "default_font" "Default Font Size" DefaultFont ["cmd-0"], ["ctrl-0"];
     "choose_theme" "Choose Theme…" ChooseTheme [], [];
     "choose_look" "Choose Look…" ChooseLook [], [];
     "choose_font" "Choose Font…" ChooseFont [], [];
-    "open_settings" "Open Settings" OpenSettings ["cmd-,"], ["ctrl-shift-,"];
+    "open_settings" "Open Settings" OpenSettings ["cmd-,"], ["ctrl-,"];
     "install_skill" "Install the Skill for Agents" InstallSkill [], [];
     "new_agent" "New Agent…" NewAgent ["cmd-shift-a"], ["ctrl-shift-a"];
     "new_agent_in_worktree" "New Agent in a Worktree…" NewAgentInWorktree [], [];
@@ -174,10 +175,10 @@ pub fn install(binds: &[(String, Job)], cx: &mut App) {
         }
     }
     for index in 0..TABS.len() {
-        add(&format!("{}-{}", if mac { "cmd" } else { "alt" }, index + 1), Some(Box::new(SelectTab { index })));
+        add(&format!("{}-{}", if mac { "cmd" } else { "ctrl" }, index + 1), Some(Box::new(SelectTab { index })));
     }
     for index in 0..SESSIONS.len() {
-        let key = if mac { format!("cmd-ctrl-{}", index + 1) } else { format!("ctrl-alt-{}", index + 1) };
+        let key = if mac { format!("cmd-ctrl-{}", index + 1) } else { format!("alt-{}", index + 1) };
         add(&key, Some(Box::new(SelectSession { index })));
     }
     for (key, job) in binds {

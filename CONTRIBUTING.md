@@ -13,6 +13,7 @@ CI runs the same on macOS and Linux.
 | Script | |
 |---|---|
 | `scripts/bundle-macos.sh` | builds the app; `--install` installs it, `--dmg` makes a disk image |
+| `scripts/install-linux.sh` | builds ottertty with its window for this Linux computer and installs it into `~/.local` |
 | `scripts/build-linux.sh` | builds a static `ottertty` for Linux, on macOS too |
 | `scripts/release-macos.sh` | builds a signed and notarized disk image and a Homebrew cask |
 | `scripts/make-icon.sh`, `scripts/make-icon-font.py` | rebuild the icon and the font with icons |

@@ -11,7 +11,7 @@ An open source, native terminal multiplexer written in Rust. *Otter* + *TTY*.
 
 *Claude Code uses the terminal it runs in: it starts the server and the tests in panes you can see, reads what they print, and fixes the bug.*
 
-**Status:** early development, macOS on Apple Silicon. The server and the CLI also run on Linux; the window there comes later.
+**Status:** early development, macOS on Apple Silicon and Linux (Wayland and X11). On Linux most shortcuts use Ctrl+Shift where macOS uses Cmd, and plain Ctrl for keys programs hardly use: Ctrl+T, Ctrl+F, Ctrl+B, Ctrl+1 to Ctrl+9 for tabs, Ctrl+= and Ctrl+- ([all keys](docs/GUIDE.md#the-window); Ctrl+Shift+P shows them all).
 
 ## What it does
 
@@ -57,6 +57,15 @@ open -a ottertty
 If ottertty.app is already in `~/Applications`, it is replaced there.
 
 To get a disk image instead, with the app to drag into Applications, run `scripts/bundle-macos.sh --dmg` (needs `brew install uv`).
+
+On Linux you need [rustup](https://rustup.rs), Zig 0.17 and the headers of fontconfig, Wayland, xkbcommon-x11 and x11-xcb (on Debian and Ubuntu `libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev`, on Arch `fontconfig wayland libxkbcommon-x11 libx11`). Then:
+
+```sh
+scripts/install-linux.sh              # builds both programs and puts them into ~/.local/bin, with a menu entry
+ottertty open
+```
+
+`--prefix DIR` installs elsewhere, `--uninstall` takes it away again.
 
 ### Afterwards
 

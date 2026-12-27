@@ -272,7 +272,11 @@ impl WindowView {
         let y = ((bar - px(14.)) / 2.).max(px(0.));
         if self.widgets.lights != Some(y) {
             self.widgets.lights = Some(y);
+            // Elsewhere there are none: own_titlebar is only on macOS.
+            #[cfg(target_os = "macos")]
             window.set_traffic_light_position(point(px(12.), y));
+            #[cfg(not(target_os = "macos"))]
+            let _ = window;
         }
     }
 

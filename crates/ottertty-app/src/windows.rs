@@ -106,6 +106,8 @@ pub fn open(
         window_bounds: Some(WindowBounds::Windowed(spot.map_or(centered, |(_, b)| b))),
         display_id: spot.map(|(d, _)| d),
         titlebar: Some(titlebar),
+        // On Linux it joins the window with ottertty.desktop: its name and icon in docks and switchers.
+        app_id: Some("ottertty".into()),
         ..WindowOptions::default()
     };
     cx.open_window(options, move |window, cx| {

@@ -35,6 +35,23 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+Shift+W, Cmd+Q | close the window, quit; programs keep running |
 | Cmd+, | open the settings |
 
+On Linux Ctrl stands where Cmd is, with Shift added (Ctrl+Shift+P, Ctrl+Shift+D), because Ctrl without Shift belongs to the programs. Keys that programs hardly use go without Shift:
+
+| Keys on Linux | |
+|---|---|
+| Ctrl+T | new tab |
+| Ctrl+Shift+T | open again what was closed last |
+| Ctrl+F, Ctrl+Shift+F | find in the pane, find in all panes |
+| Ctrl+B | sidebar |
+| Ctrl+1 to Ctrl+8, Ctrl+9 | a tab by number, the last tab |
+| Alt+1 to Alt+8 | a session by number |
+| Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp | the next or previous tab |
+| Ctrl+Alt+arrows | focus the pane on that side |
+| Ctrl+=, Ctrl+-, Ctrl+0 | larger, smaller and the usual font size |
+| Ctrl+, | open the settings |
+
+Ctrl+T, Ctrl+F and Ctrl+B take the keys from programs that use them: fzf has Ctrl+T, vim and less page with Ctrl+F and Ctrl+B, and tmux waits for Ctrl+B. `o.unbind("ctrl-b")` and the like gives a key back.
+
 Cmd+B, or a click on the session's name in the tab bar, opens the sidebar: every session with its color, name and directory, and below each one a line for every pane with an agent — what it says and for how long. Click a session to switch to it, or an agent line to go to its pane. `o.sidebar = true` keeps it open at the start.
 
 A floating pane is for something short: a look at `git status` over an agent, without squeezing it. It has the focus as long as you see it, and a click on another pane hides it. ❐ in a tab means that one is hidden there. Drag its title bar to move it, its edges to resize it; a double click on the bar puts it back, and Cmd+Shift+Enter makes it cover the tab. "Put Floating Pane into Layout" in the palette makes it a pane like the others. A program can have a key of its own; see `o.float` in [SETTINGS.md](SETTINGS.md).
