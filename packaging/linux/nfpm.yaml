@@ -1,0 +1,68 @@
+# Read by scripts/package-linux.sh, which sets the variables.
+name: ottertty
+arch: ${ARCH}
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: g0dm0d <g0dm0d@users.noreply.github.com>
+description: |
+  Terminal multiplexer whose programs outlive the window
+  Sessions, tabs and split panes in a native window for Wayland and X11.
+  A background server owns the programs, so they go on when it is closed.
+vendor: ottertty
+homepage: https://github.com/g0dm0d/ottertty
+license: GPL-3.0-only
+contents:
+  - src: ${STAGE}/
+    dst: /usr
+    type: tree
+    expand: true
+  - src: LICENSE
+    dst: /usr/share/doc/ottertty/copyright
+    packager: deb
+# The window loads the libraries for Wayland, Vulkan and EGL only once it runs, so no tool sees them.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.35)
+      - libgcc-s1
+      - libxcb1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libwayland-client0
+      - libwayland-egl1
+      - libvulkan1
+      - libegl1
+      - fontconfig
+    recommends:
+      - mesa-vulkan-drivers
+      - openssh-client
+  rpm:
+    # Names of libraries and not of packages: Fedora and openSUSE call those differently.
+    depends:
+      - libc.so.6(GLIBC_2.35)(64bit)
+      - libgcc_s.so.1()(64bit)
+      - libxcb.so.1()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libwayland-egl.so.1()(64bit)
+      - libvulkan.so.1()(64bit)
+      - libEGL.so.1()(64bit)
+      - fontconfig
+    recommends:
+      - mesa-vulkan-drivers
+      - openssh-clients
+  archlinux:
+    depends:
+      - glibc
+      - libgcc
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+      - wayland
+      - vulkan-icd-loader
+      - libglvnd
+      - fontconfig
+rpm:
+  group: System/X11/Terminals

@@ -48,17 +48,45 @@ jobs:
         run: |
           mkdir dist
           cp target/ottertty-*.dmg target/ottertty.app/Contents/Resources/hosts/ottertty-linux-* dist/
-          cd dist
-          shasum -a 256 * > SHA256SUMS
-          cat SHA256SUMS
       - uses: actions/upload-artifact@v7
         with:
-          name: ottertty
+          name: ottertty-macos
           path: dist/
           if-no-files-found: error
 
+  linux:
+    name: linux (${{ matrix.arch }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-latest }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/package-linux.sh
+      - name: Install them on the systems they are for
+        run: scripts/test-packages.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ottertty-linux-${{ matrix.arch }}
+          path: target/dist/
+          if-no-files-found: error
+
+  nix:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - run: nix build --print-build-logs
+
   publish:
-    needs: [test, build]
+    needs: [test, build, linux, nix]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -66,17 +94,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: ottertty
+          pattern: ottertty-*
+          merge-multiple: true
           path: dist
-      - name: Check the files and publish them
+      - name: Publish the files
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          (cd dist && sha256sum --check SHA256SUMS)
+          (cd dist && sha256sum -- * | tee ../SHA256SUMS && mv ../SHA256SUMS .)
           cat > notes.md <<'END'
           **Mac with Apple Silicon:** open the `.dmg` and drag ottertty into Applications. The app has no certificate from Apple yet, so allow the first start in System Settings → Privacy & Security → Open Anyway.
 
-          **Linux:** `ottertty-linux-…` is the server and the command line, without a window. Make it executable and put it into your `PATH` as `ottertty`.
+          **Linux:** `.deb` for Debian 12, Ubuntu 22.04 and newer, `.rpm` for Fedora and openSUSE, `.pkg.tar.zst` for Arch, `.tar.gz` for others with glibc 2.35 or newer. NixOS: the flake in this repository. [How to install each](https://github.com/g0dm0d/ottertty#install).
+
+          `ottertty-linux-…` without a version is only the server and the command line, for a computer without a screen. It runs on any Linux: make it executable and put it into your `PATH` as `ottertty`.
           END
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ottertty $GITHUB_REF_NAME" --notes-file notes.md --generate-notes

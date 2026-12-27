@@ -49,11 +49,14 @@ fn fitting(system: &str, own: &Path) -> anyhow::Result<PathBuf> {
         "amd64" => "x86_64",
         a => a,
     };
-    // In the app: Contents/MacOS/ottertty and Contents/Resources/hosts/.
-    let shipped = own.ancestors().nth(2).map(|c| c.join(format!("Resources/hosts/ottertty-linux-{arch}")));
-    match (os, shipped) {
-        ("Linux", Some(p)) if p.exists() => return Ok(p),
-        _ => {}
+    // In the app: Contents/MacOS/ottertty and Contents/Resources/hosts/. In a Linux package:
+    // bin/ottertty and lib/ottertty/hosts/, which leaves out the one that bin/ottertty already is.
+    if let ("Linux", Some(root)) = (os, own.ancestors().nth(2)) {
+        let shipped = ["Resources/hosts", "lib/ottertty/hosts"]
+            .map(|folder| root.join(folder).join(format!("ottertty-linux-{arch}")));
+        if let Some(p) = shipped.into_iter().find(|p| p.exists()) {
+            return Ok(p);
+        }
     }
     let here = if cfg!(target_os = "macos") { "Darwin" } else { "Linux" };
     if (os, arch) == (here, std::env::consts::ARCH) {
@@ -83,6 +86,20 @@ mod tests {
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             assert_eq!(name("Darwin arm64").unwrap(), "MacOS/ottertty");
             assert!(name("Darwin x86_64").is_err());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_linux_package_brings_programs_for_other_computers() {
+        let dir = std::env::temp_dir().join(format!("ottertty-fit-package-{}", std::process::id()));
+        let (own, hosts) = (dir.join("bin/ottertty"), dir.join("lib/ottertty/hosts"));
+        std::fs::create_dir_all(&hosts).unwrap();
+        std::fs::write(hosts.join("ottertty-linux-aarch64"), "").unwrap();
+        assert_eq!(fitting("Linux aarch64", &own).unwrap(), hosts.join("ottertty-linux-aarch64"));
+        assert!(fitting("Linux riscv64", &own).is_err());
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            assert_eq!(fitting("Linux x86_64", &own).unwrap(), own);
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

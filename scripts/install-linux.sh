@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds ottertty with its window for this Linux computer and installs it for this user:
-# the programs into ~/.local/bin, a menu entry and the icon into ~/.local/share.
+# the programs into ~/.local/bin, a menu entry, the icon and completions into ~/.local/share.
 #
 #   scripts/install-linux.sh [--prefix DIR]     # DIR instead of ~/.local
 #   scripts/install-linux.sh --uninstall [--prefix DIR]
@@ -19,10 +19,10 @@ while [ $# -gt 0 ]; do
 done
 bin=$prefix/bin
 apps=$prefix/share/applications
-icons=$prefix/share/icons/hicolor/scalable/apps
 
 if [ -n "$uninstall" ]; then
-  rm -f "$bin/ottertty" "$bin/ottertty-app" "$apps/ottertty.desktop" "$icons/ottertty.svg"
+  rm -f "$bin/ottertty" "$bin/ottertty-app"
+  scripts/linux-files.sh --uninstall "$prefix"
   echo "removed ottertty from $prefix"
   exit 0
 fi
@@ -30,23 +30,12 @@ fi
 cargo build --release --locked -p ottertty-cli -p ottertty-app
 target=${CARGO_TARGET_DIR:-target}/release
 
-mkdir -p "$bin" "$apps" "$icons"
+mkdir -p "$bin"
 # The window finds the server's program next to its own.
 install -m 755 "$target/ottertty" "$target/ottertty-app" "$bin/"
-install -m 644 assets/icon.svg "$icons/ottertty.svg"
-cat > "$apps/ottertty.desktop" <<END
-[Desktop Entry]
-Type=Application
-Name=ottertty
-GenericName=Terminal
-Comment=Terminal multiplexer whose programs outlive the window
-Exec=$bin/ottertty-app
-Icon=ottertty
-Terminal=false
-Categories=System;TerminalEmulator;
-Keywords=terminal;shell;multiplexer;agents;
-StartupWMClass=ottertty
-END
+scripts/linux-files.sh "$prefix" "$bin/ottertty"
+# The menu may not know this folder, so it gets the whole path.
+sed "s|^Exec=.*|Exec=$bin/ottertty-app|" packaging/linux/ottertty.desktop > "$apps/ottertty.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$apps" 2>/dev/null || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q "$prefix/share/icons/hicolor" 2>/dev/null || true
 

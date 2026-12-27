@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ottertty
+GenericName=Terminal
+Comment=Terminal multiplexer whose programs outlive the window
+Exec=ottertty-app
+Icon=ottertty
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;multiplexer;agents;
+StartupWMClass=ottertty

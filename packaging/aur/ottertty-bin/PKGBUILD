@@ -1,0 +1,25 @@
+# Maintainer: g0dm0d <g0dm0d@users.noreply.github.com>
+# A template: scripts/aur.sh sets the version and the checksums.
+pkgname=ottertty-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Terminal multiplexer whose programs outlive the window (built by its author)'
+arch=(x86_64 aarch64)
+url='https://github.com/g0dm0d/ottertty'
+license=(GPL-3.0-only)
+depends=(fontconfig glibc libgcc libglvnd libxcb libxkbcommon libxkbcommon-x11 vulkan-icd-loader wayland)
+optdepends=('openssh: sessions on other computers')
+provides=("ottertty=$pkgver")
+conflicts=(ottertty)
+# One of the programs is for the other kind of processor, and all are stripped already.
+options=(!strip !debug)
+source_x86_64=("$url/releases/download/v$pkgver/ottertty-$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/ottertty-$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('@X86_64@')
+sha256sums_aarch64=('@AARCH64@')
+
+package() {
+  mkdir -p "$pkgdir/usr"
+  cp -r --no-preserve=ownership "ottertty-$pkgver-linux-$CARCH"/* "$pkgdir/usr/"
+  mv "$pkgdir/usr/share/licenses/ottertty" "$pkgdir/usr/share/licenses/$pkgname"
+}

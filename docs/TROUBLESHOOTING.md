@@ -48,6 +48,10 @@ The window shows mistakes in `config.lua` at the bottom, with the line. After a 
 
 `ottertty server status` tells whether a server runs and which one.
 
+## The window stays black on Linux
+
+This happens on Debian 12 and Ubuntu 22.04 without a graphics card, such as in a virtual machine: the Vulkan that their Mesa computes on the processor shows nothing. Make ottertty use OpenGL instead: `VK_DRIVER_FILES=/none VK_ICD_FILENAMES=/none ottertty-app`.
+
 ## Removing ottertty
 
 ```sh

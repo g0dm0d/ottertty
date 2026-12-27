@@ -1,0 +1,43 @@
+# Maintainer: g0dm0d <g0dm0d@users.noreply.github.com>
+# A template: scripts/aur.sh sets the version and the checksums.
+pkgname=ottertty
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Terminal multiplexer whose programs outlive the window'
+arch=(x86_64)
+url='https://github.com/g0dm0d/ottertty'
+license=(GPL-3.0-only)
+depends=(fontconfig glibc libgcc libglvnd libxcb libxkbcommon libxkbcommon-x11 vulkan-icd-loader wayland)
+makedepends=(cargo git libx11 pkgconf zig)
+optdepends=('openssh: sessions on other computers')
+# Lua and Ghostty's core are linked statically, which doesn't go together with GCC's LTO.
+options=(!lto)
+# libghostty-rs would download the last two; its libghostty-vt-sys/build.rs names the version.
+_ghostty=1.1.0
+_ghostty_url=https://release.files.ghostty.org/libghostty-vt/$_ghostty
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+        "$_ghostty_url/libghostty-vt-$_ghostty.tar.gz"
+        "$_ghostty_url/libghostty-vt-$_ghostty-deps.tar.gz")
+sha256sums=('@SOURCE@'
+            'e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570'
+            'a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  export GHOSTTY_SOURCE_DIR=$srcdir/libghostty-vt-$_ghostty
+  export GHOSTTY_ZIG_SYSTEM_DIR=$srcdir/libghostty-vt-$_ghostty-deps
+  cargo build --release --frozen -p ottertty-cli -p ottertty-app
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 -t "$pkgdir/usr/bin" target/release/ottertty target/release/ottertty-app
+  scripts/linux-files.sh "$pkgdir/usr" target/release/ottertty
+}

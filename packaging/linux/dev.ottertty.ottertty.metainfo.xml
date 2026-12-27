@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.ottertty.ottertty</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>ottertty</name>
+  <summary>Terminal multiplexer whose programs outlive the window</summary>
+  <developer id="io.github.g0dm0d">
+    <name>g0dm0d</name>
+  </developer>
+  <description>
+    <p>
+      A terminal with sessions, tabs and split panes. A background server owns the programs: close the
+      window, open it again, and everything is still running.
+    </p>
+    <ul>
+      <li>Shows whether coding agents work, need you or have finished</li>
+      <li>The ottertty command does whatever the window does, for scripts and agents too</li>
+      <li>Reaches sessions on other computers over ssh</li>
+      <li>Native window for Wayland and X11, with Ghostty's terminal core</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">ottertty.desktop</launchable>
+  <icon type="stock">ottertty</icon>
+  <url type="homepage">https://github.com/g0dm0d/ottertty</url>
+  <url type="bugtracker">https://github.com/g0dm0d/ottertty/issues</url>
+  <url type="vcs-browser">https://github.com/g0dm0d/ottertty</url>
+  <provides>
+    <binary>ottertty</binary>
+    <binary>ottertty-app</binary>
+  </provides>
+  <categories>
+    <category>System</category>
+    <category>TerminalEmulator</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

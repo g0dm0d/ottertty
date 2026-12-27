@@ -9,11 +9,14 @@ set -eu
 cd "$(dirname "$0")/.."
 arch=${1:-x86_64}
 case "$arch" in x86_64 | aarch64) ;; *) echo "x86_64 or aarch64, not $arch" >&2; exit 2 ;; esac
-# Not Homebrew's own cargo, which may come first and has no standard library for Linux.
-PATH=$(dirname "$(rustup which cargo)"):$PATH
-export PATH
 target=$arch-unknown-linux-musl
-rustup target add "$target" >&2
+# Without rustup, as in Nix, cargo must already have the standard library for that target.
+if command -v rustup >/dev/null; then
+  # Not Homebrew's own cargo, which may come first and has no standard library for Linux.
+  PATH=$(dirname "$(rustup which cargo)"):$PATH
+  export PATH
+  rustup target add "$target" >&2
+fi
 
 tools=$(mktemp -d)
 trap 'rm -r "$tools"' EXIT

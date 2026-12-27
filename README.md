@@ -78,7 +78,43 @@ And also:
 
 **macOS, Apple Silicon:** download the `.dmg` from the [releases](../../releases), open it and drag ottertty into Applications. It has no certificate from Apple yet, so macOS refuses the first start: allow it in System Settings → Privacy & Security → Open Anyway.
 
-**Linux:** build it as below. The releases have the server and the command line, without the window.
+**Linux**, x86_64 and ARM, from the [releases](../../releases):
+
+| | |
+|---|---|
+| Debian 12, Ubuntu 22.04 and newer | `sudo apt install ./ottertty_*.deb` |
+| Fedora | `sudo dnf install ./ottertty-*.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./ottertty-*.rpm` |
+| Arch | `sudo pacman -U ottertty-*.pkg.tar.zst` |
+| Others with glibc 2.35 or newer | `sudo tar -xzf ottertty-*-linux-*.tar.gz -C /usr/local --strip-components=1` |
+| Without a screen, any Linux | `ottertty-linux-x86_64` or `ottertty-linux-aarch64`: one static file with the server and the command line. Make it executable and put it into your `PATH` as `ottertty` |
+
+The window needs a driver for Vulkan or OpenGL ES, which a desktop usually has.
+
+<details>
+<summary><b>NixOS and Nix</b></summary>
+
+`nix profile install github:g0dm0d/ottertty` installs it for your user. For the whole system, in a flake:
+
+```nix
+{
+  inputs.ottertty.url = "github:g0dm0d/ottertty";
+
+  outputs = { nixpkgs, ottertty, ... }: {
+    nixosConfigurations.HOST = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        ottertty.nixosModules.default
+        { programs.ottertty.enable = true; }
+      ];
+    };
+  };
+}
+```
+
+There is also `overlays.default`, which adds `pkgs.ottertty`, and `nix develop` for working on ottertty. On another system than NixOS, the window may need [nixGL](https://github.com/nix-community/nixGL) to find the graphics driver.
+
+</details>
 
 ### Build it yourself
 
