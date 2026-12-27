@@ -18,13 +18,15 @@ for lib in libwayland-client.so.0 libwayland-egl.so.1 libvulkan.so.1 libEGL.so.1
 done
 '
 server='
-export HOME=/tmp/home SHELL=/bin/sh; mkdir -p "$HOME"
+# The socket is in XDG_RUNTIME_DIR. The window has to find this server, not start another one.
+export HOME=/tmp/home SHELL=/bin/sh XDG_RUNTIME_DIR=/tmp/runtime
+mkdir -p "$HOME"; mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 ottertty --version
 ottertty new test
 test "$(ottertty run --wait -s test -- echo it-runs | grep -c it-runs)" -ge 1
 '
 window='
-export DISPLAY=:9 XDG_RUNTIME_DIR=/tmp/runtime; mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+export DISPLAY=:9
 Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 &
 sleep 1
 # With OpenGL: the Vulkan that Debian 12 and Ubuntu 22.04 have for computers without a graphics card shows only black.
