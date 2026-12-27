@@ -76,8 +76,44 @@ pub struct Config {
     pub restore: RestoreSettings,
     /// The agents that can be started from the window, and the command that starts each.
     pub agents: Vec<Agent>,
-    /// The words Review Changes runs, by default in the user's pager.
-    pub review: Vec<String>,
+    /// The editor for the settings and for Review Changes, with its arguments. None leaves it to
+    /// `$VISUAL` and `$EDITOR`, and the changes to git's pager.
+    pub editor: Option<Vec<String>>,
+    /// The words Review Changes runs instead.
+    pub review: Option<Vec<String>>,
+}
+
+/// Uses the editor in its arguments, or vi on a computer that doesn't have it.
+const EDITOR: &str = r#"command -v "$1" >/dev/null || set -- vi"#;
+
+impl Config {
+    /// The command that opens a file in the user's editor.
+    pub fn edit(&self, file: &str) -> Vec<String> {
+        let sh = |script: String| vec!["/bin/sh".into(), "-c".into(), script, file.into()];
+        match &self.editor {
+            None => sh(r#"exec ${VISUAL:-${EDITOR:-vi}} "$0""#.into()),
+            Some(editor) => [sh(format!(r#"{EDITOR}; exec "$@" "$0""#)), editor.clone()].concat(),
+        }
+    }
+
+    /// The command for Review Changes, and whether its pane stays after it has ended.
+    pub fn review(&self) -> (Vec<String>, bool) {
+        let sh = |script: &str| vec!["/bin/sh".into(), "-c".into(), script.into()];
+        match (&self.review, &self.editor) {
+            (Some(review), _) => (review.clone(), true),
+            (None, None) => (sh("git status --short; git --paginate diff HEAD"), true),
+            (None, Some(editor)) => {
+                // A file and not a pipe, since every editor can open one. Its name tells the language.
+                let script = format!(
+                    r#"dir=$(mktemp -d) || exit; trap 'rm -rf "$dir"' EXIT; file=$dir/changes.diff
+{{ git -c color.status=false status --short && echo && git diff --no-color --no-ext-diff HEAD; }} >"$file"
+if ! grep -q . "$file"; then echo "There are no changes to show. Enter closes this pane."; read -r _; exit; fi
+{EDITOR}; "$@" "$file""#
+                );
+                ([sh(&script), vec!["sh".into()], editor.clone()].concat(), false)
+            }
+        }
+    }
 }
 
 impl Default for Config {
@@ -111,7 +147,8 @@ impl Default for Config {
             notifications: true,
             restore: RestoreSettings::default(),
             agents: agents::known(),
-            review: ["/bin/sh", "-c", "git status --short; git --paginate diff HEAD"].map(String::from).to_vec(),
+            editor: None,
+            review: None,
         }
     }
 }
@@ -710,11 +747,8 @@ impl Reader {
                 "key_hints" => config.key_hints = r.boolean(path, v).unwrap_or(config.key_hints),
                 "sidebar" => config.sidebar = r.boolean(path, v).unwrap_or(config.sidebar),
                 "agents" => r.agents(path, v, api, &mut config),
-                "review" => {
-                    if let Some(words) = r.review(path, v) {
-                        config.review = words;
-                    }
-                }
+                "editor" => config.editor = r.editor(path, v),
+                "review" => config.review = r.review(path, v),
                 "resume" => config.restore.resume = r.boolean(path, v).unwrap_or(config.restore.resume),
                 "save_history" => {
                     config.restore.save_history = r.boolean(path, v).unwrap_or(config.restore.save_history)
@@ -863,6 +897,20 @@ impl Reader {
             return Some(vec!["/bin/sh".into(), "-c".into(), text]);
         }
         self.words(name, v, "expected text or a list of words")
+    }
+
+    /// An editor: text that is split at its spaces, as in `$EDITOR`, or a list of words.
+    fn editor(&mut self, name: &str, v: &Value) -> Option<Vec<String>> {
+        const WHAT: &str = "expected text or a list of words";
+        let mut words = match v.as_string() {
+            Some(text) => text.to_string_lossy().split_whitespace().map(String::from).collect(),
+            None => self.words(name, v, WHAT)?,
+        };
+        match words.first_mut() {
+            Some(program) => *program = expand(program),
+            None => self.wrong(name, WHAT),
+        }
+        (!words.is_empty()).then_some(words)
     }
 
     /// A list of words: a table of strings with at least one.
@@ -1388,8 +1436,9 @@ mod tests {
         let names: Vec<_> = l.config.agents.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["Claude Code", "OpenCode", "omp", "Pi", "Gemini", "Aider", "Zed"]);
         assert_eq!(l.config.agents[0].command, ["claude", "--continue"]);
-        assert_eq!(l.config.review, ["lazygit"]);
-        assert_eq!(read("ottertty.review = 'git show | cat'").config.review, ["/bin/sh", "-c", "git show | cat"]);
+        assert_eq!(l.config.review(), (vec!["lazygit".to_owned()], true));
+        let text = read("ottertty.review = 'git show | cat'; ottertty.editor = 'nvim'").config.review();
+        assert_eq!(text, (["/bin/sh", "-c", "git show | cat"].map(String::from).to_vec(), true));
         for (text, want) in [
             (
                 "agents.Codex = 'codex'",
@@ -1403,10 +1452,43 @@ mod tests {
             ("agents = 1", "agents: expected a table"),
             ("review = {}", "review: expected text or a list of words"),
             ("review = false", "review: expected text or a list of words"),
+            ("editor = ' '", "editor: expected text or a list of words"),
+            ("editor = {}", "editor: expected text or a list of words"),
+            ("editor = 1", "editor: expected text or a list of words"),
         ] {
             let l = read(&format!("ottertty.{text}"));
             assert_eq!((l.config, l.problems), (Config::default(), vec![want.to_owned()]), "{text}");
         }
+    }
+
+    #[test]
+    fn the_editor_opens_the_settings_and_the_changes() {
+        let run = |words: &[String], dir: &Path| {
+            let mut c = std::process::Command::new(&words[0]);
+            c.args(&words[1..]).current_dir(dir).env("EDITOR", "echo from the environment");
+            let out = c.stdin(std::process::Stdio::null()).output().unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let dir = std::env::temp_dir().join(format!("ottertty-editor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let editor = |text: &str| read(&format!("ottertty.editor = {text}")).config;
+
+        assert_eq!(run(&Config::default().edit("a b.lua"), &dir), "from the environment a b.lua\n");
+        assert_eq!(run(&editor("'echo  --wait'").edit("a b.lua"), &dir), "--wait a b.lua\n");
+        assert_eq!(run(&editor("{ 'echo', 'x  y' }").edit("a b.lua"), &dir), "x  y a b.lua\n");
+
+        let git = "git init -q; echo old >f; git add f; git -c user.name=a -c user.email=a@b commit -qm a";
+        run(&["/bin/sh", "-c", git].map(String::from), &dir);
+        let (review, stays) = editor("'cat'").review();
+        assert!(!stays && run(&review, &dir).starts_with("There are no changes"));
+        std::fs::write(dir.join("f"), "new\n").unwrap();
+        std::fs::write(dir.join("untracked"), "").unwrap();
+        let seen = run(&review, &dir);
+        assert!(seen.starts_with(" M f\n?? untracked\n\ndiff --git") && seen.ends_with("-old\n+new\n"), "{seen}");
+        // The file is gone when the editor has ended.
+        let file = run(&editor("'echo'").review().0, &dir);
+        assert!(file.ends_with("/changes.diff\n") && !Path::new(file.trim()).exists(), "{file}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

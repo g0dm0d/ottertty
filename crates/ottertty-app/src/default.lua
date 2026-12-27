@@ -97,7 +97,11 @@ local o = ottertty
 -- With the command that may continue a conversation by itself after a restart; o.uuid is its ID:
 -- o.agents.Mine = { command = { "mine" }, resume = { "mine", "--resume", o.uuid } }
 
--- The words "Review Changes" runs in a pane of its own; text is a line for sh. By default:
+-- What the settings and "Review Changes" open in: text, or a list of words. Unset, the settings
+-- open in $VISUAL or $EDITOR, and the changes in git's pager.
+-- o.editor = "nvim"
+
+-- The words "Review Changes" runs instead; text is a line for sh. Without an editor:
 -- o.review = { "/bin/sh", "-c", "git status --short; git --paginate diff HEAD" }
 
 -- A shortcut runs a command of the app, or a function.

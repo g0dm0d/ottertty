@@ -25,7 +25,7 @@ The agents ottertty knows are written the same way, in [agents.lua](../crates/ot
 
 **New Agent in a Worktree…** asks for a name, then an agent, and starts it in a new tab in a git worktree with a branch of its own, made from the focused pane's directory, so work that must not touch your files stays out of them. `ottertty worktree add NAME [-- claude]` does the same from the command line and prints the pane's ID; `ottertty worktree rm NAME` closes the panes in it and removes it, refusing while changes are not committed. The branch always stays.
 
-**Send Selection to Agent** (Cmd+Shift+S) pastes the selection into an agent's pane of the same session, without pressing Enter: this is how you point an agent at an error. **Review Changes** (Cmd+Shift+R) opens `o.review` — by default `git status --short; git --paginate diff HEAD` — in a split at the right.
+**Send Selection to Agent** (Cmd+Shift+S) pastes the selection into an agent's pane of the same session, without pressing Enter: this is how you point an agent at an error. **Review Changes** (Cmd+Shift+R) shows what is not committed in a split at the right: in your editor if you set [`o.editor`](SETTINGS.md#editor), else in git's pager. `o.review` runs something else, such as `{ "lazygit" }`.
 
 To teach agents to run servers and tests in panes you can see:
 

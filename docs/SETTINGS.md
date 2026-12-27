@@ -73,6 +73,17 @@ These commands have no key without the leader at first:
 
 On macOS H, J, K and L work like the arrows with Cmd+Option (focus), Cmd+Option+Shift (move the pane) and Cmd+Ctrl (move the divider). On Linux they don't at first: those keys belong to Emacs and to some desktops.
 
+## Editor
+
+```lua
+o.editor = "nvim"                   -- or with arguments: "code --wait", { "emacs", "-nw" }
+```
+
+- **Open Settings** (Cmd+,) and **Review Changes** (Cmd+Shift+R) open in it. The changes come as one file, `changes.diff`: the list of `git status`, then the diff to the last commit. It is a copy that is deleted when the editor ends.
+- An editor with a window of its own has to wait until you close the file, as `code --wait` does.
+- Unset, the settings open in `$VISUAL` or `$EDITOR`, else in vi, and the changes in git's pager. On another computer that doesn't have your editor, the changes open in vi.
+- `o.review` puts something else in place of Review Changes. This shows each file side by side in Neovim: `o.review = "git difftool --no-prompt --tool=nvimdiff HEAD"`.
+
 ## Windows, mouse and shell
 
 ```lua

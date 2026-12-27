@@ -775,13 +775,12 @@ impl WindowView {
         self.focus(pane, window, cx);
     }
 
-    /// Opens the changes in a split at the right, which stays after the command ends.
+    /// Opens the changes in a split at the right, which stays after a command that only prints them.
     fn review_changes(&mut self, _: &ReviewChanges, _: &mut Window, cx: &mut Context<Self>) {
-        let review = cx.global::<Settings>().config.review.clone();
+        let (command, keep_open) = cx.global::<Settings>().config.review();
         self.change(|w| {
             let directory = w.session.panes().find(|p| p.id == w.pane()).map(|p| p.directory.clone());
-            let program =
-                Program { command: review, directory, in_shell: false, keep_open: true, ..Program::default() };
+            let program = Program { command, directory, in_shell: false, keep_open, ..Program::default() };
             Some(Call::PaneSplit(SplitParams { target: target(w.pane()), side: Side::Right, program, focus: true }))
         });
     }
@@ -1828,8 +1827,7 @@ impl WindowView {
         if !path.exists() {
             return self.say(format!("Can't create {}.", path.display()), cx);
         }
-        let edit = r#"exec ${VISUAL:-${EDITOR:-vi}} "$0""#;
-        let command = ["/bin/sh".into(), "-c".into(), edit.into(), path.to_string_lossy().into_owned()].into();
+        let command = cx.global::<Settings>().config.edit(&path.to_string_lossy());
         let program = Program { command, ..Program::default() };
         let tab = |session| CreateTabParams { session, label: Some("settings".into()), program, focus: true };
         if self.here.host().is_none() {
