@@ -357,6 +357,15 @@ impl Model {
         true
     }
 
+    /// Turns the layout of the tab with this pane; see [`Layout::turn`]. Zoom ends.
+    /// Returns false, changing nothing, if there is no split.
+    pub fn turn(&mut self, pane: Id) -> bool {
+        let Some(tab) = self.tab_of_mut(pane).filter(|t| !matches!(t.layout, Layout::Pane(_))) else { return false };
+        tab.layout.turn();
+        tab.zoomed = false;
+        true
+    }
+
     /// Moves an edge of a pane; see [`Layout::grow`]. Zoom ends.
     pub fn grow(&mut self, pane: Id, side: Side, by: f64) -> bool {
         self.sessions.iter_mut().flat_map(|s| &mut s.tabs).any(|t| {
@@ -710,7 +719,7 @@ mod tests {
                 let floats = |p: Id| m.tab_of(p).unwrap().is_float(p);
                 let (floating, under) = (floats(pane), m.tab_of(other).unwrap().active);
                 let at = if floats(other) { under } else { other };
-                match below(12) {
+                match below(13) {
                     0..=2 => {
                         assert!(m.split(pane, side, Id::new(Kind::Pane)));
                         count += 1;
@@ -731,6 +740,10 @@ mod tests {
                         count += 1;
                     }
                     9 => assert_eq!(m.show_float(pane, below(2) == 0), floating),
+                    10 => {
+                        let split = m.tab_of(pane).unwrap().layout.panes().len() > 1;
+                        assert_eq!(m.turn(pane), split);
+                    }
                     _ => assert!(m.focus(pane)),
                 }
                 check(&m, count);

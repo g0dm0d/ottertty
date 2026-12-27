@@ -342,6 +342,15 @@ fn panes_trade_places_and_change_size() {
     assert_eq!(order(&mut c).1, [9, 1]);
     bad(&["swap", "up", "-p", &a]);
     bad(&["resize", "up", "-p", &a]);
+    let direction = |c: &mut Client| match get(c, &id).tabs[0].layout.clone() {
+        LayoutInfo::Split { direction, .. } => direction,
+        l => panic!("{l:?}"),
+    };
+    e.ok(&["turn", "-p", &a]);
+    assert_eq!((direction(&mut c), order(&mut c)), (Direction::Column, (vec![leaf(&b), leaf(&a)], vec![9, 1])));
+    e.ok(&["turn", "-p", &a]);
+    assert_eq!(direction(&mut c), Direction::Row);
+    bad(&["turn", "-p", &x]);
     // Between sessions, the one that comes has the focus of the one that went.
     e.ok(&["swap", "--with", &x, "-p", &a]);
     assert_eq!(order(&mut c).0, [leaf(&b), leaf(&x)]);

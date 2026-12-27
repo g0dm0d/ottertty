@@ -808,6 +808,13 @@ impl Hub {
             Call::PaneSplit(p) => reply.send(self.split(p)),
             Call::PaneMove(p) => reply.send(self.move_pane(p)),
             Call::PaneSwap(p) => reply.send(self.swap(p)),
+            Call::PaneTurn(p) => reply.send(self.find_pane(&p.target).and_then(|pane| {
+                if !self.model.turn(pane) {
+                    return Err(invalid("the tab has no split to turn"));
+                }
+                self.layout_changed(pane);
+                Ok(Empty {})
+            })),
             Call::PaneGrow(p) => reply.send(self.grow(p)),
             Call::PaneFocus(p) => reply.send(self.find_pane(&p.target).map(|pane| {
                 let layout = self.model.tab_of(pane).map(|t| &t.layout);

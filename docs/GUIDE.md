@@ -17,6 +17,7 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+Option+N | new window with a new session; Cmd+click a session in the sidebar to open it in a window of its own |
 | Cmd+Shift+N | connect to another computer |
 | Cmd+D, Cmd+Shift+D | split right, split down |
+| Cmd+R | turn the tab's layout: panes side by side go one above another, and back |
 | Cmd+E | show a floating pane over the others, or hide it; its program goes on |
 | Cmd+Option+arrows | focus the pane on that side |
 | Cmd+Ctrl+arrows | move the divider, or the floating pane; the mouse works too |
@@ -47,6 +48,7 @@ On Linux Ctrl stands where Cmd is, with Shift added (Ctrl+Shift+P, Ctrl+Shift+D)
 | Alt+1 to Alt+8 | a session by number |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp | the next or previous tab |
 | Ctrl+Alt+arrows | focus the pane on that side |
+| Ctrl+Alt+R | turn the tab's layout |
 | Ctrl+=, Ctrl+-, Ctrl+0 | larger, smaller and the usual font size |
 | Ctrl+, | open the settings |
 
@@ -70,6 +72,7 @@ ottertty split right -s api             # another shell beside it
 ottertty float -- lazygit               # a pane over the others; again: hide it
 ottertty search "error:"                # find text in all panes and their history
 ottertty swap right -s api              # trade places with the neighbor
+ottertty turn -s api                    # side by side becomes one above another, and back
 ottertty resize right 20 -s api         # wider by 20% of the tab
 ottertty run --wait -s api -- npm test  # run in a pane below, print the output, return the exit code
 ottertty run --here --wait -- npm test  # the same in a shell that is already open

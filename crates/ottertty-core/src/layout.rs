@@ -164,6 +164,17 @@ impl Layout {
         }
     }
 
+    /// Turns every split, so what stood side by side is one above another and the other way round.
+    /// The order and the shares stay, so doing it twice changes nothing.
+    pub fn turn(&mut self) {
+        let Layout::Split { direction, children } = self else { return };
+        *direction = match direction {
+            Direction::Row => Direction::Column,
+            Direction::Column => Direction::Row,
+        };
+        children.iter_mut().for_each(|c| c.layout.turn());
+    }
+
     /// Moves the edge of a pane outwards by a share of the tab, or inwards if it is negative.
     /// Both sides of the edge keep some room. False if nothing is on that side.
     pub fn grow(&mut self, pane: Id, side: Side, by: f64) -> bool {
@@ -300,6 +311,24 @@ mod tests {
         assert_eq!(l.panes(), [c, b, a]);
         l.swap(a, x);
         assert_eq!(l.panes(), [c, b, x]);
+    }
+
+    #[test]
+    fn turning_trades_width_for_height_and_back() {
+        // a | (b over c), with a at a quarter.
+        let [a, b, c] = ids();
+        let mut l = Layout::Pane(a);
+        l.turn();
+        assert_eq!(l, Layout::Pane(a));
+        assert!(l.insert(a, Side::Right, b) && l.insert(b, Side::Down, c) && l.set_weights(&[], &[1, 3]));
+        let before = l.clone();
+        l.turn();
+        assert!(l.is_valid());
+        for ((p, was), (q, is)) in before.areas().into_iter().zip(l.areas()) {
+            assert_eq!((p, was.x, was.y, was.width, was.height), (q, is.y, is.x, is.height, is.width));
+        }
+        l.turn();
+        assert_eq!(l, before);
     }
 
     fn weights(l: &Layout) -> Vec<u32> {

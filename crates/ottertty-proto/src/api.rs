@@ -982,6 +982,7 @@ methods! {
     PaneSplit(SplitParams) -> PanePlace = "pane.split", "Starts a program in a new pane next to another one.";
     PaneMove(MovePaneParams) -> PanePlace = "pane.move", "Moves a pane next to another one or into a new tab. Its program keeps running.";
     PaneSwap(SwapParams) -> PanePlace = "pane.swap", "Trades the places of two panes.";
+    PaneTurn(PaneParams) -> Empty = "pane.turn", "Turns the layout of the tab a pane is in: panes side by side come to stand one above another, and the other way round.";
     PaneGrow(GrowParams) -> Empty = "pane.grow", "Moves an edge of a pane, so it gets larger or smaller.";
     PaneFocus(FocusParams) -> PanePlace = "pane.focus", "Focuses a pane, or its neighbor on one side, and shows its tab.";
     PaneZoom(ZoomParams) -> Empty = "pane.zoom", "Makes a pane cover its whole tab, or ends that. The pane gets the focus in its tab.";

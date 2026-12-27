@@ -2335,6 +2335,13 @@ impl Render for WindowView {
             .on_action(cx.listener(Self::toggle_floating))
             .on_action(cx.listener(Self::new_floating))
             .on_action(cx.listener(Self::put_in_layout))
+            .on_action(cx.listener(|this, _: &TurnLayout, _, _| {
+                // With one pane there is nothing to turn.
+                this.change(|w| {
+                    let split = matches!(w.tab().layout, LayoutInfo::Split { .. });
+                    split.then(|| Call::PaneTurn(PaneParams { target: target(w.pane()) }))
+                });
+            }))
             .on_action(cx.listener(|this, _: &ZoomPane, _, cx| {
                 if this.zoom_floating(cx) {
                     return;

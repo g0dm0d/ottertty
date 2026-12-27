@@ -180,6 +180,10 @@ fn run(cli: Cli) -> Result {
             let params = SwapParams { target: resolve(target)?, with, side: side.map(Into::into) };
             show(json, &connect()?.call(Call::PaneSwap(params))?)
         }
+        Command::Turn { target } => {
+            connect()?.call::<Empty>(Call::PaneTurn(PaneParams { target: resolve(target)? }))?;
+            done(json)
+        }
         Command::Resize { side, percent, target } => {
             let params = GrowParams { target: resolve(target)?, side: side.into(), percent };
             connect()?.call::<Empty>(Call::PaneGrow(params))?;

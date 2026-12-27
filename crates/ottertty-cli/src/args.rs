@@ -103,6 +103,11 @@ pub enum Command {
         #[command(flatten)]
         target: Target,
     },
+    /// Turn a tab's layout: panes side by side go one above another, and back
+    Turn {
+        #[command(flatten)]
+        target: Target,
+    },
     /// Move an edge of a pane
     Resize {
         /// Which edge

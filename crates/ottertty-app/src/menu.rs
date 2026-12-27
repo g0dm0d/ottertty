@@ -50,6 +50,7 @@ commands! {
     "previous_session" "Previous Session" PreviousSession ["cmd-shift-up"], ["ctrl-shift-pageup"];
     "split_right" "Split Right" SplitRight ["cmd-d"], ["ctrl-shift-d"];
     "split_down" "Split Down" SplitDown ["cmd-shift-d"], ["ctrl-shift-e"];
+    "turn_layout" "Turn Layout" TurnLayout ["cmd-r"], ["ctrl-alt-r"];
     "zoom_pane" "Zoom Pane" ZoomPane ["cmd-shift-enter"], ["ctrl-shift-enter"];
     "floating_pane" "Floating Pane" ToggleFloating ["cmd-e"], ["ctrl-shift-y"];
     "new_floating_pane" "New Floating Pane" NewFloating [], [];
@@ -239,7 +240,15 @@ fn set_menus(cx: &App) {
             "View",
             &[
                 &["command_palette", "sidebar"],
-                &["zoom_pane", "floating_pane", "next_tab", "previous_tab", "next_session", "previous_session"],
+                &[
+                    "zoom_pane",
+                    "turn_layout",
+                    "floating_pane",
+                    "next_tab",
+                    "previous_tab",
+                    "next_session",
+                    "previous_session",
+                ],
                 &["larger_font", "smaller_font", "default_font", "choose_font", "choose_theme", "choose_look"],
                 &["previous_prompt", "next_prompt", "scroll_to_top", "scroll_to_bottom"],
             ],
