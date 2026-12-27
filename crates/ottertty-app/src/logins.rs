@@ -87,7 +87,10 @@ fn put(question: Question, reply: Reply, cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             // One thing at a time, and never in the middle of something else.
-            let Ok(busy) = view.read_with(cx, |v, _| v.palette.is_some()) else { return };
+            let busy = window.update(cx, |_, window, cx| {
+                window.has_active_prompt() || view.upgrade().is_some_and(|v| v.read(cx).palette.is_some())
+            });
+            let Ok(busy) = busy else { return };
             if !busy {
                 break;
             }

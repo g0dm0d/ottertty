@@ -1,4 +1,5 @@
 //! The ottertty window.
+mod ask;
 mod carry;
 mod composing;
 mod dress;
@@ -138,6 +139,7 @@ fn main() -> ExitCode {
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     application().run(move |cx: &mut App| {
         rows::add_icons(cx);
+        ask::install(cx);
         let problems = settings::load(cx);
         moves::follow_system(cx);
         for p in &problems {
@@ -166,9 +168,6 @@ fn main() -> ExitCode {
         }
         if args.shot.is_none() {
             cx.activate(true);
-        } else {
-            // The system's own questions are neither in the picture nor reachable by --press.
-            cx.set_prompt_builder(fallback_prompt_renderer);
         }
         if let Some(first) = first {
             windows::take_requests(first, cx);

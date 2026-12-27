@@ -1,5 +1,6 @@
 //! The window: a session's tabs and panes, and everything that isn't about one terminal.
 use crate::{
+    ask,
     carry::{DraggedPane, Zone},
     dress::{self, Above, Colors, Dress},
     float::HeldFloat,
@@ -852,7 +853,9 @@ impl WindowView {
         for (id, view) in &self.views {
             view.update(cx, |v, cx| v.set_visible(seen(id), cx));
         }
-        if let Some((palette, _)) = &self.palette {
+        if window.has_active_prompt() {
+            // A question keeps the keyboard until it is answered.
+        } else if let Some((palette, _)) = &self.palette {
             let focus = palette.read(cx).focus.clone();
             window.focus(&focus, cx);
         } else if let Some(view) = self.views.get(w.pane()) {
@@ -862,7 +865,8 @@ impl WindowView {
                 window.focus(&focus, cx);
             }
         }
-        if let Some((pane, text)) = self.finding.take_if(|(pane, _)| w.pane() == pane && self.palette.is_none())
+        let free = self.palette.is_none() && !window.has_active_prompt();
+        if let Some((pane, text)) = self.finding.take_if(|(pane, _)| w.pane() == pane && free)
             && let Some(view) = self.views.get(&pane)
         {
             view.update(cx, |v, cx| v.find_text(&text, window, cx));
@@ -1004,6 +1008,10 @@ impl WindowView {
         cx.spawn_in(window, async move |this, cx| {
             let Ok(build) = build.await else { return };
             if build == ottertty_server::BUILD {
+                return;
+            }
+            let handle = cx.window_handle();
+            if ask::is_free(handle, cx).await.is_err() {
                 return;
             }
             if let Some(host) = at.host().cloned() {

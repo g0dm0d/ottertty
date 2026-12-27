@@ -148,6 +148,8 @@ Sessions, tabs, splits and history come back after a reboot or a crash, each pan
 
 The server is a process of your own user, reached through a socket file; it opens no network port. It starts with the first command and leaves 10 seconds after the last session closes, or 5 minutes if there is something to open again.
 
+**Questions** such as "Update the server?" are answered with the keyboard too: Enter presses the marked button, ←/→ and Tab mark another one, Esc leaves everything as it is, and the first letter of a button presses it, unless two begin with the same.
+
 **After an update of ottertty** the server that runs is still the old one. The window offers to replace it; "Restart Server" in the palette and `ottertty server restart` do the same. Programs go on, with their history, and only a moment passes. If the new version can't take over, the old one stays and says why. `ottertty server restart --end-programs` ends everything and restores it as after a reboot.
 
 Any program running as your user can control every session, so treat access to the socket like access to your terminal.
