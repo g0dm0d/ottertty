@@ -54,10 +54,10 @@ o.bind(prefix .. "v", "split_right")
 o.bind(prefix .. "s", "split_down")
 o.bind(prefix .. "z", "zoom_pane")
 o.bind(prefix .. "tab", "recent_tab")
-o.bind(prefix .. "a", function() o.send("\x01") end)  -- Ctrl+A for the program itself
+o.bind(prefix .. "a", function() o.send("\x01") end, "Send Ctrl+A")  -- for the program itself
 ```
 
-After the first key, ottertty waits for the next one. If nothing is bound to what you pressed, all of it goes to the program. When one shortcut is the beginning of another, the later line counts: `o.bind("ctrl-b h", …)` takes Ctrl+B from the sidebar on Linux.
+After the first key, ottertty waits for the next one, and after a moment shows which keys can follow and what they do; your own functions appear with their label. `o.key_hints = false` turns that off. Esc cancels. If nothing is bound to what you pressed, all of it goes to the program. When one shortcut is the beginning of another, the later line counts: `o.bind("ctrl-b h", …)` takes Ctrl+B from the sidebar on Linux.
 
 These commands have no key of their own at first:
 

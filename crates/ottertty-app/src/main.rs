@@ -6,6 +6,7 @@ mod dress;
 mod field;
 mod finder;
 mod float;
+mod hints;
 mod keyboard;
 mod logins;
 mod menu;

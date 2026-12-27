@@ -52,7 +52,9 @@ fn splits(layout: &LayoutInfo, path: &[usize]) -> Vec<(Vec<usize>, usize)> {
 impl WindowView {
     /// Lets the window listen for the commands here.
     pub(crate) fn keyboard(d: Div, cx: &mut Context<Self>) -> Div {
-        d.on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step_pane(1, window, cx)))
+        // Taken here, or Esc would go on to the program.
+        d.on_action(|_: &CancelKeys, _, _| {})
+            .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step_pane(1, window, cx)))
             .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step_pane(-1, window, cx)))
             .on_action(cx.listener(Self::recent_pane))
             .on_action(cx.listener(Self::recent_tab))

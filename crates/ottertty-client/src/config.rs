@@ -64,6 +64,8 @@ pub struct Config {
     pub tab_bar: TabBar,
     /// The sidebar is open at the start.
     pub sidebar: bool,
+    /// After the first keys of a longer shortcut the window shows what can follow.
+    pub key_hints: bool,
     /// Option works as Alt instead of typing symbols.
     pub option_as_alt: bool,
     /// The system tells about programs that need the user.
@@ -101,6 +103,7 @@ impl Default for Config {
             accent: None,
             tab_bar: TabBar::Always,
             sidebar: false,
+            key_hints: true,
             option_as_alt: false,
             notifications: true,
             restore: RestoreSettings::default(),
@@ -649,6 +652,7 @@ impl Reader {
             match key {
                 "option_as_alt" => config.option_as_alt = r.boolean(path, v).unwrap_or(config.option_as_alt),
                 "notifications" => config.notifications = r.boolean(path, v).unwrap_or(config.notifications),
+                "key_hints" => config.key_hints = r.boolean(path, v).unwrap_or(config.key_hints),
                 "sidebar" => config.sidebar = r.boolean(path, v).unwrap_or(config.sidebar),
                 "agents" => r.agents(path, v, api, &mut config),
                 "review" => {
@@ -967,6 +971,7 @@ mod tests {
             o.accent = "#ff8800"
             o.tab_bar = "auto"
             o.sidebar = true
+            o.key_hints = false
             o.theme.dark = "tokyo-night"
             o.theme.light = "solarized-light"
             "##,
@@ -977,7 +982,7 @@ mod tests {
         assert_eq!(c.window, WindowLook { padding: 12., opacity: 0.85, blur: true, dim: 0. });
         assert_eq!(c.cursor, CursorLook { shape: Some(CursorShape::Bar), blink: Some(false) });
         assert_eq!(c.accent, Some(Rgb { r: 255, g: 136, b: 0 }));
-        assert_eq!((c.tab_bar, c.sidebar), (TabBar::Auto, true));
+        assert_eq!((c.tab_bar, c.sidebar, c.key_hints), (TabBar::Auto, true, false));
         assert_eq!((c.dark, c.light), (theme::TOKYO_NIGHT, theme::SOLARIZED_LIGHT));
         for (name, shape) in [("block", CursorShape::Block), ("underline", CursorShape::Underline)] {
             assert_eq!(read(&format!("ottertty.cursor.shape = '{name}'")).config.cursor.shape, Some(shape));
@@ -988,6 +993,7 @@ mod tests {
     fn a_wrong_look_keeps_the_default() {
         let d = Config::default();
         assert_eq!((d.line_height, d.accent, d.tab_bar, d.sidebar), (1., None, TabBar::Always, false));
+        assert!(d.key_hints);
         assert_eq!(d.window, WindowLook { padding: 2., opacity: 1., blur: false, dim: 0.3 });
         assert_eq!(d.cursor, CursorLook { shape: None, blink: None });
         for (text, want) in [

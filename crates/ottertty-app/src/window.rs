@@ -4,6 +4,7 @@ use crate::{
     carry::{DraggedPane, Zone},
     dress::{self, Above, Colors, Dress},
     float::HeldFloat,
+    hints::Hints,
     keyboard::Trail,
     logins,
     menu::*,
@@ -66,6 +67,7 @@ pub struct WindowView {
     pub(crate) here: Address,
     pub(crate) workspace: Option<Workspace>,
     pub(crate) trail: Trail,
+    pub(crate) hints: Option<Hints>,
     /// Every pane that has been shown, by ID.
     pub(crate) views: HashMap<String, Entity<TerminalView>>,
     pub(crate) arrangement: Arrangement,
@@ -238,6 +240,7 @@ impl WindowView {
             }
         })
         .detach();
+        cx.observe_pending_input(window, Self::keys_pending).detach();
         cx.observe_window_appearance(window, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |this, window, cx| windows::note(this, window, cx)).detach();
         // The first window greets the user once. The look at the disk takes a moment, so it
@@ -275,6 +278,7 @@ impl WindowView {
             here,
             workspace: None,
             trail: Trail::default(),
+            hints: None,
             views: HashMap::new(),
             arrangement: Arrangement::default(),
             float_area: Rect::default(),
@@ -2164,6 +2168,7 @@ impl Render for WindowView {
                 place.bottom(at).child(line)
             }
         });
+        let hints = self.key_hints(around, &colors, cx);
         let panes = self.panes(around, &colors, window, cx);
         let bar = bar.map(|bar| {
             let place = div().absolute().left(left).right(right);
@@ -2375,6 +2380,7 @@ impl Render for WindowView {
             .children(greeting)
             .children(notice)
             .children(palette)
+            .children(hints)
             .children(message)
             .children(problems)
             .children(self.edges(window))

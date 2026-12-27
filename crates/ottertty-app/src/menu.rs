@@ -120,6 +120,9 @@ commands! {
     "quit" "Quit ottertty" Quit ["cmd-q"], ["ctrl-shift-q"];
 }
 
+// Esc after the first keys of a longer shortcut. Not a command, for it has no use elsewhere.
+actions!(ottertty, [CancelKeys]);
+
 /// Shows a tab by its number, from 0. In the settings it is `tab_1` to `tab_8`.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = ottertty, no_json)]
@@ -158,6 +161,26 @@ pub fn action(name: &str) -> Option<Box<dyn Action>> {
         return Some(Box::new(SelectSession { index }));
     }
     COMMANDS.iter().find(|c| c.name == name).map(|c| (c.action)())
+}
+
+/// What to call an action that a shortcut runs.
+pub fn title(action: &dyn Action, binds: &[(String, Job)]) -> String {
+    if let Some(c) = COMMANDS.iter().find(|c| (c.action)().partial_eq(action)) {
+        return c.title.into();
+    }
+    let any = action.as_any();
+    if let Some(tab) = any.downcast_ref::<SelectTab>() {
+        return format!("Tab {}", tab.index + 1);
+    }
+    if let Some(session) = any.downcast_ref::<SelectSession>() {
+        return format!("Session {}", session.index + 1);
+    }
+    let run = any.downcast_ref::<RunFunction>();
+    let label = binds.iter().find_map(|(_, job)| match job {
+        Job::Function(index, label) if run.is_some_and(|r| r.index == *index) => label.clone(),
+        _ => None,
+    });
+    label.unwrap_or_else(|| "Function without a label".into())
 }
 
 /// Decides how shortcuts are written.
@@ -206,6 +229,21 @@ fn same(a: &Keystroke, b: &Keystroke) -> bool {
     (&a.key, a.modifiers) == (&b.key, b.modifiers)
 }
 
+/// Esc after each beginning of a longer shortcut, unless it has a meaning there.
+fn cancels(all: &[&[Keystroke]]) -> Vec<Vec<Keystroke>> {
+    let mut found: Vec<Vec<Keystroke>> = vec![];
+    for keys in all {
+        for n in 1..keys.len() {
+            let esc = [&keys[..n], &[stroke("escape").expect("a key")]].concat();
+            if !all.iter().any(|k| overlap(k, &esc)) && !found.iter().any(|f| f.len() == esc.len() && overlap(f, &esc))
+            {
+                found.push(esc);
+            }
+        }
+    }
+    found
+}
+
 /// Sets all shortcuts, the usual ones and then those from the settings, and the menu, which shows them.
 pub fn install(binds: &[(String, Job)], cx: &mut App) {
     let mac = cfg!(target_os = "macos");
@@ -238,6 +276,8 @@ pub fn install(binds: &[(String, Job)], cx: &mut App) {
         };
         add(key, action);
     }
+    let cancel = cancels(&all.iter().map(|(k, _)| k.as_slice()).collect::<Vec<_>>());
+    all.extend(cancel.into_iter().map(|k| (k, Box::new(CancelKeys) as _)));
     cx.clear_key_bindings();
     let written = |k: &[Keystroke]| k.iter().map(|k| k.unparse(OS)).collect::<Vec<_>>().join(" ");
     let bindings: Vec<_> =
@@ -320,7 +360,7 @@ fn set_menus(cx: &App) {
 #[cfg(test)]
 mod tests {
     // Not everything: GPUI has its own `test`.
-    use super::{COMMANDS, Command, forms, is_key, names, overlap, sequences};
+    use super::{COMMANDS, Command, cancels, forms, is_key, names, overlap, sequences};
 
     #[test]
     fn every_command_has_its_own_name_and_shortcuts() {
@@ -359,6 +399,18 @@ mod tests {
         let forms = |k| forms(k).into_iter().map(|k| (k.key, k.modifiers.shift)).collect::<Vec<_>>();
         assert_eq!(forms("cmd-shift-]"), [("}".to_owned(), false), ("]".to_owned(), true)]);
         assert_eq!(forms("cmd-shift-d"), [("d".to_owned(), true)]);
+    }
+
+    #[test]
+    fn escape_ends_every_beginning_once() {
+        let all: Vec<_> = ["cmd-d", "ctrl-a h", "ctrl-a w l", "ctrl-a w h", "ctrl-b x", "ctrl-b escape"]
+            .iter()
+            .flat_map(|s| sequences(s))
+            .collect();
+        let found = cancels(&all.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let found: Vec<_> =
+            found.iter().map(|s| s.iter().map(|k| k.key.as_str()).collect::<Vec<_>>().join(" ")).collect();
+        assert_eq!(found, ["a escape", "a w escape"]);
     }
 
     #[test]

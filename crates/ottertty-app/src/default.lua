@@ -105,6 +105,8 @@ local o = ottertty
 -- o.unbind("cmd-k")
 -- Several keys one after another work, too:
 -- o.bind("ctrl-a h", "focus_left")
+-- false: nothing shows which keys can follow the first one.
+-- o.key_hints = true
 -- o.bind("cmd-g", function()
 --   o.split("right", { command = { "lazygit" }, directory = o.pane().directory })
 -- end, "Lazygit")
