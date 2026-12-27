@@ -87,6 +87,7 @@ sudo ln -s /Applications/ottertty.app/Contents/MacOS/ottertty /usr/local/bin/ott
 | Cmd+Shift+A | start an agent |
 | Cmd+J | go to the one that needs you |
 | Cmd+W | close the pane and **end its program** |
+| Cmd+; | the leader: wait a moment to see the keys that can follow |
 | Cmd+Q | quit the window; programs keep running |
 
 And from the command line:

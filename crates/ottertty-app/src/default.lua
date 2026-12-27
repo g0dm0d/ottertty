@@ -103,8 +103,12 @@ local o = ottertty
 -- A shortcut runs a command of the app, or a function.
 -- o.bind("cmd-d", "split_right")
 -- o.unbind("cmd-k")
--- Several keys one after another work, too:
--- o.bind("ctrl-a h", "focus_left")
+-- Several keys one after another work, too. The leader opens the ones the app has; wait after
+-- it to see them. By default it is Cmd+; on macOS, else Ctrl+;. false: there are none.
+-- o.leader = "ctrl-a"
+-- "leader" stands for it in shortcuts of your own, and a group is what the hints call them:
+-- o.group("leader g", "Git")
+-- o.bind("leader g l", function() o.float({ command = { "lazygit" } }) end, "Lazygit")
 -- false: nothing shows which keys can follow the first one.
 -- o.key_hints = true
 -- o.bind("cmd-g", function()

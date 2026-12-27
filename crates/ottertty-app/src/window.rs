@@ -98,6 +98,10 @@ pub struct WindowView {
     peeking: bool,
     pub(crate) widgets: Widgets,
     pub(crate) moves: Moves,
+    /// H, J, K and L move the divider until Esc.
+    pub(crate) resizing: bool,
+    /// Sees every key before the shortcuts do.
+    _keys: Subscription,
     /// The window has no title bar of the system, which can't change later.
     pub(crate) own_titlebar: bool,
     /// What the system was told about the window's transparency.
@@ -279,6 +283,8 @@ impl WindowView {
             workspace: None,
             trail: Trail::default(),
             hints: None,
+            resizing: false,
+            _keys: Self::watch_keys(window, cx),
             views: HashMap::new(),
             arrangement: Arrangement::default(),
             float_area: Rect::default(),
@@ -1230,7 +1236,13 @@ impl WindowView {
     }
 
     /// Moves a divider next to the focused pane by some cells.
-    fn push_divider(&mut self, direction: Direction, forward: bool, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn push_divider(
+        &mut self,
+        direction: Direction,
+        forward: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         let cells = self.limits(window, cx);
         let by = match direction {
             Direction::Row => cells.min_width as f32 / MIN_CELLS.0 * STEP.0,
@@ -1476,21 +1488,18 @@ impl WindowView {
         if self.palette.is_some() {
             return self.close_palette(window, cx);
         }
-        let note = |action: &dyn Action, window: &Window| {
-            let binding = window.highest_precedence_binding_for_action(action);
-            let keys = binding.map(|b| {
-                b.keystrokes().iter().map(|k| k.inner().display(OS).to_string()).collect::<Vec<_>>().join(" ")
-            });
-            keys.unwrap_or_default()
-        };
         let commands = COMMANDS.iter().filter(|c| c.name != "command_palette");
         let mut items: Vec<_> = commands
-            .map(|c| Item { title: c.title.into(), note: note(&*(c.action)(), window), value: Pick::Command(c.name) })
+            .map(|c| Item {
+                title: c.title.into(),
+                note: shortcut(&*(c.action)(), window, cx),
+                value: Pick::Command(c.name),
+            })
             .collect();
         // Functions without a label have no name to show.
         for (_, job) in &cx.global::<Settings>().loaded.binds {
             if let Job::Function(index, Some(label)) = job {
-                let note = note(&RunFunction { index: *index }, window);
+                let note = shortcut(&RunFunction { index: *index }, window, cx);
                 items.push(Item { title: label.clone(), note, value: Pick::Function(*index) });
             }
         }

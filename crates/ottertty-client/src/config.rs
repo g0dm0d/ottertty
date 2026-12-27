@@ -64,6 +64,8 @@ pub struct Config {
     pub tab_bar: TabBar,
     /// The sidebar is open at the start.
     pub sidebar: bool,
+    /// The keys that open the shortcuts of the app that are several keys long. None: there are none.
+    pub leader: Option<String>,
     /// After the first keys of a longer shortcut the window shows what can follow.
     pub key_hints: bool,
     /// Option works as Alt instead of typing symbols.
@@ -103,6 +105,7 @@ impl Default for Config {
             accent: None,
             tab_bar: TabBar::Always,
             sidebar: false,
+            leader: Some(LEADER.into()),
             key_hints: true,
             option_as_alt: false,
             notifications: true,
@@ -127,6 +130,9 @@ pub enum TabBar {
     /// Hides the bar when there is one tab.
     Auto,
 }
+
+/// Programs in a terminal never see Cmd, and hardly any uses Ctrl+;, which few terminals can even send.
+const LEADER: &str = if cfg!(target_os = "macos") { "cmd-;" } else { "ctrl-;" };
 
 /// The font sizes that make sense, also when changed with the keyboard.
 pub const FONT_SIZES: Range<f32> = 6. ..72.;
@@ -189,6 +195,7 @@ pub struct Names<'a> {
 #[derive(Default)]
 struct State {
     binds: Vec<(String, Job)>,
+    groups: Vec<(String, String)>,
     trust: Vec<Vec<TrustWord>>,
     /// With their lines.
     rules: Vec<(String, Table)>,
@@ -208,6 +215,8 @@ pub struct Loaded {
     pub config: Config,
     /// In the order of the file. Later ones replace earlier ones.
     pub binds: Vec<(String, Job)>,
+    /// The first keys of longer shortcuts and what to call those that begin with them.
+    pub groups: Vec<(String, String)>,
     pub problems: Vec<String>,
     /// The code failed, so nothing of the file was used.
     pub failed: bool,
@@ -223,6 +232,7 @@ impl Default for Loaded {
         Loaded {
             config: Config::default(),
             binds: vec![],
+            groups: vec![],
             problems: vec![],
             failed: false,
             themes: built_in(),
@@ -232,6 +242,14 @@ impl Default for Loaded {
                 .collect(),
             script: None,
         }
+    }
+}
+
+/// Puts the leader's keys in place of the word "leader" at the start.
+fn with_leader(keys: &str, leader: &str) -> String {
+    match keys.strip_prefix("leader") {
+        Some(rest) if rest.is_empty() || rest.starts_with(' ') => format!("{leader}{rest}"),
+        _ => keys.into(),
     }
 }
 
@@ -312,6 +330,10 @@ fn run(text: &str, directory: Option<&Path>, names: Names) -> mlua::Result<Loade
     lua.load(text).set_name("@config.lua").exec()?;
     let mut r = Reader { problems: vec![] };
     let (mut config, themes) = r.config(&api)?;
+    if let Some(keys) = config.leader.take_if(|k| !(names.is_key)(k)) {
+        r.wrong("leader", &format!("\"{keys}\" is not a shortcut like \"ctrl-a\""));
+        config.leader = Some(LEADER.into());
+    }
     let looks;
     (config.look, looks) = r.looks(&api, &ready, &state)?;
     Look { ui: config.ui, window: config.window, motion: config.motion } = looks[&config.look].clone();
@@ -323,8 +345,24 @@ fn run(text: &str, directory: Option<&Path>, names: Names) -> mlua::Result<Loade
     r.problems[..in_tables].sort();
     let mut problems = std::mem::take(&mut state.borrow_mut().problems);
     problems.extend(r.problems);
+    // Only now is it known, as the file may set it after its shortcuts. Without one, these have no key.
+    let leader = config.leader.as_deref();
+    let known = |keys: &String| leader.is_some() || with_leader(keys, "") == *keys;
+    let whole = |keys: String| with_leader(&keys, leader.unwrap_or_default());
     let binds = std::mem::take(&mut state.borrow_mut().binds);
-    Ok(Loaded { config, binds, problems, failed: false, themes, looks, script: Some(Script { lua, state, ready }) })
+    let binds = binds.into_iter().filter(|(k, _)| known(k)).map(|(k, job)| (whole(k), job)).collect();
+    let groups = std::mem::take(&mut state.borrow_mut().groups);
+    let groups = groups.into_iter().filter(|(k, _)| known(k)).map(|(k, name)| (whole(k), name)).collect();
+    Ok(Loaded {
+        config,
+        binds,
+        groups,
+        problems,
+        failed: false,
+        themes,
+        looks,
+        script: Some(Script { lua, state, ready }),
+    })
 }
 
 /// The table `ottertty`. Settings are plain fields in it.
@@ -337,7 +375,8 @@ fn api(lua: &Lua, state: &Rc<RefCell<State>>, names: Names) -> mlua::Result<Tabl
     looks::functions(lua, &api, state)?;
     motion::functions(lua, &api, state)?;
     let commands: Vec<String> = names.commands.iter().map(|c| (*c).to_owned()).collect();
-    let is_key = names.is_key;
+    // Any leader will do to see whether the rest is right.
+    let is_key = move |keys: &str| (names.is_key)(&with_leader(keys, "ctrl-a"));
     let known = move |name: &str| {
         let found = commands.iter().any(|c| c == name);
         found.then_some(()).ok_or_else(|| format!("there is no command \"{name}\""))
@@ -376,6 +415,20 @@ fn api(lua: &Lua, state: &Rc<RefCell<State>>, names: Names) -> mlua::Result<Tabl
                 s.binds.push((key, Job::Nothing));
             } else {
                 s.problems.push(at_line(lua, &format!("\"{key}\" is not a shortcut like \"cmd-shift-d\"")));
+            }
+            Ok(())
+        })?,
+    )?;
+
+    let s = Rc::clone(state);
+    api.set(
+        "group",
+        lua.create_function(move |lua, (key, name): (String, String)| {
+            let mut s = s.borrow_mut();
+            if is_key(&key) {
+                s.groups.push((key, name));
+            } else {
+                s.problems.push(at_line(lua, &format!("\"{key}\" is not a shortcut like \"ctrl-a g\"")));
             }
             Ok(())
         })?,
@@ -643,15 +696,17 @@ impl Reader {
         });
         config.opening = self.opening(api.get("window")?);
         config.mouse = self.mouse(api.get("mouse")?);
-        const FUNCTIONS: [&str; 18] = [
-            "curve", "animate", "widget", "focus", "rule", "alpha", "mix", "bind", "unbind", "run", "split", "tab",
-            "float", "send", "pane", "trust", "uuid", "any",
+        const FUNCTIONS: [&str; 19] = [
+            "group", "curve", "animate", "widget", "focus", "rule", "alpha", "mix", "bind", "unbind", "run", "split",
+            "tab", "float", "send", "pane", "trust", "uuid", "any",
         ];
         let sections = ["font", "theme", "themes", "look", "looks", "ui", "window", "cursor", "mouse"];
         self.table("ottertty", Value::Table(api.clone()), |r, key, path, v| {
             match key {
                 "option_as_alt" => config.option_as_alt = r.boolean(path, v).unwrap_or(config.option_as_alt),
                 "notifications" => config.notifications = r.boolean(path, v).unwrap_or(config.notifications),
+                "leader" if v.as_boolean() == Some(false) => config.leader = None,
+                "leader" => config.leader = r.string(path, v).or(config.leader.take()),
                 "key_hints" => config.key_hints = r.boolean(path, v).unwrap_or(config.key_hints),
                 "sidebar" => config.sidebar = r.boolean(path, v).unwrap_or(config.sidebar),
                 "agents" => r.agents(path, v, api, &mut config),
@@ -958,6 +1013,23 @@ mod tests {
         assert_eq!(c.dark.palette[15], Rgb { r: 0, g: 0, b: 15 });
         assert!(c.dark.dark);
         assert_eq!(l.binds, [("cmd-d".into(), Job::Command("split_right".into())), ("cmd-k".into(), Job::Nothing)]);
+    }
+
+    #[test]
+    fn the_leader_can_be_changed_or_turned_off() {
+        let binds = |l: &Loaded| l.binds.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>();
+        // Also when it is set after the shortcuts.
+        let text = "local o = ottertty; o.bind('leader g', 'zoom_pane'); o.unbind('cmd-k'); o.group('leader g', 'Git')";
+        let l = read(&format!("{text}; o.leader = 'ctrl-b'"));
+        assert_eq!((binds(&l), l.problems), (vec!["ctrl-b g".into(), "cmd-k".into()], vec![]));
+        assert_eq!(l.groups, [("ctrl-b g".into(), "Git".into())]);
+        assert_eq!(binds(&read(text))[0], format!("{LEADER} g"));
+        let l = read(&format!("{text}; o.leader = false"));
+        assert_eq!((binds(&l), l.config.leader, l.groups), (vec!["cmd-k".into()], None, vec![]));
+        let l = read("ottertty.leader = 'x'");
+        assert_eq!(l.config.leader.as_deref(), Some(LEADER));
+        assert_eq!(l.problems, ["leader: \"x\" is not a shortcut like \"ctrl-a\""]);
+        assert_eq!(read("ottertty.group('x', 'X')").problems.len(), 1);
     }
 
     #[test]

@@ -41,29 +41,30 @@ end, "Floating Lazygit")
 
 ## Keys
 
-`o.bind` takes one shortcut, or several keys to press one after another. The first needs Ctrl, Alt, Shift or Cmd, or is an F key; those after it can be plain letters:
+Press the leader, Cmd+; on macOS and Ctrl+; on Linux, and wait a moment: the window shows every key that can follow. [The guide](GUIDE.md#the-leader) lists them. `o.bind` adds your own; "leader" at the start stands for whatever the leader is:
 
 ```lua
-local prefix = "ctrl-a "                              -- like tmux
-for key, side in pairs { h = "left", j = "down", k = "up", l = "right" } do
-  o.bind(prefix .. key, "focus_" .. side)
-  o.bind(prefix .. "shift-" .. key, "move_" .. side)
-  o.bind(prefix .. "ctrl-" .. key, "divider_" .. side)
-end
-o.bind(prefix .. "v", "split_right")
-o.bind(prefix .. "s", "split_down")
-o.bind(prefix .. "z", "zoom_pane")
-o.bind(prefix .. "tab", "recent_tab")
-o.bind(prefix .. "a", function() o.send("\x01") end, "Send Ctrl+A")  -- for the program itself
+o.leader = "ctrl-a"                                   -- like tmux; false: no leader
+o.bind("leader ctrl-a", function() o.send("\x01") end, "Send Ctrl+A")  -- for the program itself
+o.bind("leader tab", "recent_tab")
+o.unbind("leader x")
+
+o.group("leader g", "Git")                            -- what the hints call these
+o.bind("leader g l", function() o.float({ command = { "lazygit" } }) end, "Lazygit")
 ```
 
-After the first key, ottertty waits for the next one, and after a moment shows which keys can follow and what they do; your own functions appear with their label. `o.key_hints = false` turns that off. Esc cancels. If nothing is bound to what you pressed, all of it goes to the program. When one shortcut is the beginning of another, the later line counts: `o.bind("ctrl-b h", …)` takes Ctrl+B from the sidebar on Linux.
+Without the leader `o.bind` takes one shortcut, or several keys to press one after another, as in `o.bind("ctrl-b h", "focus_left")`. The first needs Ctrl, Alt, Shift or Cmd, or is an F key; those after it can be plain letters. When one shortcut is the beginning of another, the later line counts: that one takes Ctrl+B from the sidebar on Linux.
 
-These commands have no key of their own at first:
+Esc cancels. A key that means nothing after the leader does nothing; after other first keys, all of it goes to the program. `o.key_hints = false` turns the hints off, and the keys go on working.
+
+On Linux, some input methods use Ctrl+; themselves: Fcitx 5 opens its clipboard with it. Change it there, or set `o.leader`.
+
+These commands have no key without the leader at first:
 
 | Commands | |
 |---|---|
 | `split_left`, `split_up`, `even_panes` | split to the other sides; give all panes of a split the same space |
+| `resize_mode` | H, J, K, L or arrows move the divider, = makes panes even, until Esc |
 | `focus_next`, `focus_previous`, `recent_pane` | the panes in order; back to the one before |
 | `move_to_next_tab`, `move_to_previous_tab`, `move_to_new_tab` | take the pane to another tab |
 | `recent_tab`, `move_tab_first`, `move_tab_last`, `close_tab` | |

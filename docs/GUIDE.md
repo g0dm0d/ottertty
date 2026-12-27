@@ -39,7 +39,26 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+Ctrl+F | full screen, and back |
 | Cmd+, | open the settings |
 
-Many more commands have no key yet and wait for one of yours, also for several keys one after another, as in tmux, Vim and Emacs: see [Keys](SETTINGS.md#keys).
+### The leader
+
+Press Cmd+; (on Linux Ctrl+;), let go, and press one of these. If you wait a moment, the window shows them. Esc cancels.
+
+| After the leader | |
+|---|---|
+| H, J, K, L | focus the pane on that side |
+| V, - | split right, split down |
+| Z, R, = | zoom the pane, turn the layout, make panes even |
+| M | resize: H, J, K, L or arrows move the divider as often as you like, until Esc |
+| X | close the pane and **end its program** |
+| ; | the pane before this one |
+| Space, / | palette, find |
+| P, then … | pane: H, J, K, L move it; T to a new tab, N or B to the next or previous one; F floating pane |
+| T, then … | tab: N new, R rename, H or L move, T the one before, X close |
+| S, then … | session: N new, R rename, S the one before, W open one in a new window, X close |
+| A, then … | agents: N new, W new in a worktree, I inbox, J next waiting, D review changes |
+| O, then … | view: B sidebar, T theme, L look, F font, Z full screen, "," settings |
+
+`o.leader = "ctrl-a"` makes it another key, and `o.leader = false` turns it off. Many more commands have no key yet and wait for one of yours, also for several keys one after another, as in tmux, Vim and Emacs: see [Keys](SETTINGS.md#keys).
 
 On Linux Ctrl stands where Cmd is, with Shift added (Ctrl+Shift+P, Ctrl+Shift+D), because Ctrl without Shift belongs to the programs. Keys that programs hardly use go without Shift:
 

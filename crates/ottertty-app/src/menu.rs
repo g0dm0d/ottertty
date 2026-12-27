@@ -1,6 +1,6 @@
 //! What the app can be told to do: one table for shortcuts, the menu, the palette and the settings.
 use gpui::*;
-use ottertty_client::config::Job;
+use ottertty_client::config::{Job, Loaded};
 
 pub struct Command {
     /// For the settings.
@@ -62,6 +62,7 @@ commands! {
     "split_up" "Split Up" SplitUp [], [];
     "even_panes" "Make Panes Even" EvenPanes [], [];
     "turn_layout" "Turn Layout" TurnLayout ["cmd-r"], ["ctrl-alt-r"];
+    "resize_mode" "Resize Panes" StartResize [], [];
     "zoom_pane" "Zoom Pane" ZoomPane ["cmd-shift-enter"], ["ctrl-shift-enter"];
     "floating_pane" "Floating Pane" ToggleFloating ["cmd-e"], ["ctrl-shift-y"];
     "new_floating_pane" "New Floating Pane" NewFloating [], [];
@@ -118,6 +119,89 @@ commands! {
     "review_changes" "Review Changes" ReviewChanges ["cmd-shift-r"], ["ctrl-shift-r"];
     "restart_server" "Restart Server" RestartServer [], [];
     "quit" "Quit ottertty" Quit ["cmd-q"], ["ctrl-shift-q"];
+}
+
+/// What follows the leader at first, the same on every system. All of it can also be bound otherwise.
+const LEADING: &[(&str, &str)] = &[
+    ("h", "focus_left"),
+    ("j", "focus_down"),
+    ("k", "focus_up"),
+    ("l", "focus_right"),
+    ("v", "split_right"),
+    ("-", "split_down"),
+    ("z", "zoom_pane"),
+    ("r", "turn_layout"),
+    ("=", "even_panes"),
+    ("m", "resize_mode"),
+    ("x", "close_pane"),
+    (";", "recent_pane"),
+    ("space", "command_palette"),
+    ("/", "find"),
+    ("p h", "move_left"),
+    ("p j", "move_down"),
+    ("p k", "move_up"),
+    ("p l", "move_right"),
+    ("p t", "move_to_new_tab"),
+    ("p n", "move_to_next_tab"),
+    ("p b", "move_to_previous_tab"),
+    ("p f", "floating_pane"),
+    ("t n", "new_tab"),
+    ("t r", "rename_tab"),
+    ("t h", "move_tab_left"),
+    ("t l", "move_tab_right"),
+    ("t t", "recent_tab"),
+    ("t x", "close_tab"),
+    ("s n", "new_session"),
+    ("s r", "rename_session"),
+    ("s s", "recent_session"),
+    ("s w", "session_in_new_window"),
+    ("s x", "close_session"),
+    ("a n", "new_agent"),
+    ("a w", "new_agent_in_worktree"),
+    ("a i", "inbox"),
+    ("a j", "next_waiting"),
+    ("a d", "review_changes"),
+    ("o b", "sidebar"),
+    ("o t", "choose_theme"),
+    ("o l", "choose_look"),
+    ("o f", "choose_font"),
+    ("o z", "fullscreen"),
+    ("o ,", "open_settings"),
+];
+
+/// What the hints call the keys that lead to more.
+const GROUPS: &[(&str, &str)] = &[("p", "Pane"), ("t", "Tab"), ("s", "Session"), ("a", "Agents"), ("o", "View")];
+
+/// What the window must know about shortcuts of several keys.
+pub struct Leading {
+    /// Every way to write the leader's keys.
+    leader: Vec<Vec<Keystroke>>,
+    /// The later one counts.
+    groups: Vec<(Vec<Keystroke>, String)>,
+}
+
+impl Global for Leading {}
+
+impl Leading {
+    /// Whether these keys begin with the leader.
+    pub fn is_led(&self, keys: &[Keystroke]) -> bool {
+        self.leader.iter().any(|l| keys.len() >= l.len() && overlap(l, keys))
+    }
+
+    pub fn group(&self, keys: &[Keystroke]) -> Option<&str> {
+        let same = |g: &&(Vec<Keystroke>, String)| g.0.len() == keys.len() && overlap(&g.0, keys);
+        self.groups.iter().rev().find(same).map(|(_, name)| name.as_str())
+    }
+}
+
+/// The shortcut to show for an action: the last one, but rather one without the leader.
+pub fn shortcut(action: &dyn Action, window: &Window, cx: &App) -> String {
+    let keys = |b: &KeyBinding| b.keystrokes().iter().map(|k| k.inner().clone()).collect::<Vec<_>>();
+    let mut all: Vec<_> = window.bindings_for_action(action).iter().map(keys).collect();
+    let last = all.pop().unwrap_or_default();
+    let leading = cx.global::<Leading>();
+    let direct = if leading.is_led(&last) { all.into_iter().rfind(|k| !leading.is_led(k)) } else { None };
+    direct.unwrap_or(last).iter().map(|k| k.display(OS).to_string()).collect::<Vec<_>>().join(" ")
 }
 
 // Esc after the first keys of a longer shortcut. Not a command, for it has no use elsewhere.
@@ -245,7 +329,7 @@ fn cancels(all: &[&[Keystroke]]) -> Vec<Vec<Keystroke>> {
 }
 
 /// Sets all shortcuts, the usual ones and then those from the settings, and the menu, which shows them.
-pub fn install(binds: &[(String, Job)], cx: &mut App) {
+pub fn install(loaded: &Loaded, cx: &mut App) {
     let mac = cfg!(target_os = "macos");
     let mut all: Vec<(Vec<Keystroke>, Box<dyn Action>)> = vec![];
     let mut add = |key: &str, action: Option<Box<dyn Action>>| {
@@ -268,7 +352,11 @@ pub fn install(binds: &[(String, Job)], cx: &mut App) {
         let key = if mac { format!("cmd-ctrl-{}", index + 1) } else { format!("alt-{}", index + 1) };
         add(&key, Some(Box::new(SelectSession { index })));
     }
-    for (key, job) in binds {
+    let leader = loaded.config.leader.as_deref();
+    for (key, name) in leader.iter().flat_map(|l| LEADING.iter().map(move |(k, name)| (format!("{l} {k}"), name))) {
+        add(&key, action(name));
+    }
+    for (key, job) in &loaded.binds {
         let action = match job {
             Job::Command(name) => action(name),
             Job::Function(index, _) => Some(Box::new(RunFunction { index: *index }) as _),
@@ -278,6 +366,10 @@ pub fn install(binds: &[(String, Job)], cx: &mut App) {
     }
     let cancel = cancels(&all.iter().map(|(k, _)| k.as_slice()).collect::<Vec<_>>());
     all.extend(cancel.into_iter().map(|k| (k, Box::new(CancelKeys) as _)));
+    let ours = leader.iter().flat_map(|l| GROUPS.iter().map(move |(k, name)| (format!("{l} {k}"), (*name).to_owned())));
+    let groups = ours.chain(loaded.groups.iter().cloned());
+    let groups = groups.flat_map(|(k, name)| sequences(&k).into_iter().map(move |k| (k, name.clone()))).collect();
+    cx.set_global(Leading { leader: leader.map(sequences).unwrap_or_default(), groups });
     cx.clear_key_bindings();
     let written = |k: &[Keystroke]| k.iter().map(|k| k.unparse(OS)).collect::<Vec<_>>().join(" ");
     let bindings: Vec<_> =
@@ -360,7 +452,7 @@ fn set_menus(cx: &App) {
 #[cfg(test)]
 mod tests {
     // Not everything: GPUI has its own `test`.
-    use super::{COMMANDS, Command, cancels, forms, is_key, names, overlap, sequences};
+    use super::{COMMANDS, Command, GROUPS, LEADING, Leading, cancels, forms, is_key, names, overlap, sequences};
 
     #[test]
     fn every_command_has_its_own_name_and_shortcuts() {
@@ -399,6 +491,30 @@ mod tests {
         let forms = |k| forms(k).into_iter().map(|k| (k.key, k.modifiers.shift)).collect::<Vec<_>>();
         assert_eq!(forms("cmd-shift-]"), [("}".to_owned(), false), ("]".to_owned(), true)]);
         assert_eq!(forms("cmd-shift-d"), [("d".to_owned(), true)]);
+    }
+
+    #[test]
+    fn the_leader_has_commands_that_dont_hide_each_other() {
+        let keys: Vec<_> = LEADING.iter().map(|(k, _)| sequences(&format!("ctrl-; {k}")).remove(0)).collect();
+        for (n, (k, name)) in LEADING.iter().enumerate() {
+            assert!(is_key(&format!("ctrl-; {k}")) && COMMANDS.iter().any(|c| c.name == *name), "{k} {name}");
+            assert!(keys[..n].iter().all(|other| !overlap(other, &keys[n])), "{k}");
+            // Whatever leads to more has a name.
+            assert!(k.split_once(' ').is_none_or(|(g, _)| GROUPS.iter().any(|(k, _)| *k == g)), "{k}");
+        }
+    }
+
+    #[test]
+    fn groups_and_the_leader_are_recognized() {
+        let one = |k| sequences(k).remove(0);
+        let groups = vec![(one("ctrl-a p"), "Pane".into()), (one("ctrl-a p"), "Mine".into())];
+        let l = Leading { leader: sequences("ctrl-a"), groups };
+        assert!(l.is_led(&one("ctrl-a")) && l.is_led(&one("ctrl-a x y")));
+        assert!(!l.is_led(&one("ctrl-b x")) && !l.is_led(&[]));
+        assert_eq!(
+            [l.group(&one("ctrl-a p")), l.group(&one("ctrl-a")), l.group(&one("ctrl-a p h"))],
+            [Some("Mine"), None, None]
+        );
     }
 
     #[test]

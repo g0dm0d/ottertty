@@ -83,7 +83,7 @@ pub fn load(cx: &mut App) -> Vec<String> {
         problems.push(format!("there is no font \"{family}\""));
         config.ui.font.family = UiFamily::System;
     }
-    menu::install(&loaded.binds, cx);
+    menu::install(&loaded, cx);
     if !loaded.failed && (first || config.restore != cx.global::<Settings>().config.restore) {
         let restore = config.restore.clone();
         cx.background_executor()

@@ -66,6 +66,7 @@ impl WindowView {
             .on_action(cx.listener(|this, _: &MoveToNextTab, _, cx| this.move_to_tab(1, cx)))
             .on_action(cx.listener(|this, _: &MoveToPreviousTab, _, cx| this.move_to_tab(-1, cx)))
             .on_action(cx.listener(Self::even_panes))
+            .on_action(cx.listener(Self::start_resize))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 let Some(w) = &this.workspace else { return };
                 let tab = w.tab();
@@ -80,6 +81,67 @@ impl WindowView {
                 this.close_all("session", panes, call, window, cx);
             }))
             .on_action(cx.listener(|_, _: &Fullscreen, window, _| window.toggle_fullscreen()))
+    }
+
+    /// Looks at every key of this window first: for `resize_mode`, and because a wrong key after the
+    /// leader should do nothing. Otherwise it would go to the program, where in Vim it is a command.
+    pub(crate) fn watch_keys(window: &Window, cx: &mut Context<Self>) -> Subscription {
+        let (this, here) = (cx.weak_entity(), window.window_handle());
+        cx.intercept_keystrokes(move |e, window, cx| {
+            if window.window_handle() != here {
+                return;
+            }
+            let key = &e.keystroke;
+            if this.update(cx, |this, cx| this.resizing && this.resize_key(key, window, cx)).unwrap_or(false) {
+                return cx.stop_propagation();
+            }
+            let mut keys = window.pending_input_keystrokes().unwrap_or_default().to_vec();
+            if !cx.global::<Leading>().is_led(&keys) {
+                return;
+            }
+            keys.push(key.clone());
+            if cx.key_bindings().borrow().bindings().any(|b| b.match_keystrokes(&keys).is_some()) {
+                return;
+            }
+            cx.stop_propagation();
+            // Shift alone may still become a capital letter.
+            if !key.is_modifier_key() {
+                let esc = stroke("escape").expect("a key");
+                window.defer(cx, move |window, cx| _ = window.dispatch_keystroke(esc, cx));
+            }
+        })
+    }
+
+    fn start_resize(&mut self, _: &StartResize, _: &mut Window, cx: &mut Context<Self>) {
+        if self.workspace.as_ref().is_none_or(|w| w.tab().panes.len() < 2) {
+            return self.say("There is only one pane.".into(), cx);
+        }
+        self.resizing = true;
+        cx.notify();
+    }
+
+    /// Whether the key was for the mode. One with Cmd, Ctrl or Alt ends it and does what it always does.
+    fn resize_key(&mut self, k: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let m = k.modifiers;
+        // Something may have opened with the mouse that is typed into.
+        if self.palette.is_some() || ((m.control || m.alt || m.platform) && !k.is_modifier_key()) {
+            self.resizing = false;
+            cx.notify();
+            return false;
+        }
+        match k.key.as_str() {
+            "h" | "left" => self.push_divider(Direction::Row, false, window, cx),
+            "l" | "right" => self.push_divider(Direction::Row, true, window, cx),
+            "k" | "up" => self.push_divider(Direction::Column, false, window, cx),
+            "j" | "down" => self.push_divider(Direction::Column, true, window, cx),
+            "=" => self.even_panes(&EvenPanes, window, cx),
+            "escape" | "enter" => {
+                self.resizing = false;
+                cx.notify();
+            }
+            _ => {}
+        }
+        true
     }
 
     /// Focuses the pane `by` places away in the layout.
