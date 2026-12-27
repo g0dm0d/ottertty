@@ -1,3 +1,6 @@
 [env]
 # Otherwise debuginfo in the profile silently selects a Debug Zig build (100x slower).
 LIBGHOSTTY_VT_SYS_OPTIMIZE = "ReleaseFast"
+# Ghostty's build asks Git for its version from inside target. Without this, Git finds this repository there,
+# and a tag of ottertty on the commit stops the build: "tagged releases must be in vX.Y.Z format".
+GIT_CEILING_DIRECTORIES = { value = "target", relative = true }

@@ -110,4 +110,10 @@ jobs:
 
           `ottertty-linux-…` without a version is only the server and the command line, for a computer without a screen. It runs on any Linux: make it executable and put it into your `PATH` as `ottertty`.
           END
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ottertty $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+          # It exists already if the tag was made on GitHub's page for a new release, or if this job runs again.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "ottertty $GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "ottertty $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+          fi
