@@ -20,6 +20,7 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+R | turn the tab's layout: panes side by side go one above another, and back |
 | Cmd+E | show a floating pane over the others, or hide it; its program goes on |
 | Cmd+Option+arrows | focus the pane on that side |
+| Cmd+Option+Shift+arrows | move the pane: it trades places with the one on that side |
 | Cmd+Ctrl+arrows | move the divider, or the floating pane; the mouse works too |
 | drag the bar at the top of a pane | to an edge of another pane: go next to it; to its middle: trade places; to a tab, to + or to a session in the sidebar: go there |
 | Option+Left, Option+Right | one word back or forward, as the shells read it |
@@ -48,6 +49,7 @@ On Linux Ctrl stands where Cmd is, with Shift added (Ctrl+Shift+P, Ctrl+Shift+D)
 | Alt+1 to Alt+8 | a session by number |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown, Ctrl+PageUp | the next or previous tab |
 | Ctrl+Alt+arrows | focus the pane on that side |
+| Alt+Shift+arrows | move the pane to that side |
 | Ctrl+Alt+R | turn the tab's layout |
 | Ctrl+=, Ctrl+-, Ctrl+0 | larger, smaller and the usual font size |
 | Ctrl+, | open the settings |

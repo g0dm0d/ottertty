@@ -1125,6 +1125,14 @@ impl WindowView {
         self.change(|w| Some(Call::PaneFocus(FocusParams { target: target(w.pane()), side: Some(side) })));
     }
 
+    /// Trades places with the neighbor on that side. A floating pane has none.
+    fn swap_side(&mut self, side: Side) {
+        self.change(|w| {
+            let params = SwapParams { target: target(w.pane()), with: None, side: Some(side) };
+            w.tab().floating.is_none().then_some(Call::PaneSwap(params))
+        });
+    }
+
     pub(crate) fn limits(&self, window: &Window, cx: &App) -> Limits {
         let scale = window.scale_factor();
         // All panes have the same font.
@@ -2328,6 +2336,10 @@ impl Render for WindowView {
             .on_action(cx.listener(|this, _: &FocusRight, _, _| this.focus_side(Side::Right)))
             .on_action(cx.listener(|this, _: &FocusUp, _, _| this.focus_side(Side::Up)))
             .on_action(cx.listener(|this, _: &FocusDown, _, _| this.focus_side(Side::Down)))
+            .on_action(cx.listener(|this, _: &MoveLeft, _, _| this.swap_side(Side::Left)))
+            .on_action(cx.listener(|this, _: &MoveRight, _, _| this.swap_side(Side::Right)))
+            .on_action(cx.listener(|this, _: &MoveUp, _, _| this.swap_side(Side::Up)))
+            .on_action(cx.listener(|this, _: &MoveDown, _, _| this.swap_side(Side::Down)))
             .on_action(cx.listener(|this, _: &DividerLeft, w, cx| this.push_divider(Direction::Row, false, w, cx)))
             .on_action(cx.listener(|this, _: &DividerRight, w, cx| this.push_divider(Direction::Row, true, w, cx)))
             .on_action(cx.listener(|this, _: &DividerUp, w, cx| this.push_divider(Direction::Column, false, w, cx)))

@@ -60,6 +60,10 @@ commands! {
     "focus_right" "Focus Right" FocusRight ["cmd-alt-right"], ["ctrl-alt-right"];
     "focus_up" "Focus Up" FocusUp ["cmd-alt-up"], ["ctrl-alt-up"];
     "focus_down" "Focus Down" FocusDown ["cmd-alt-down"], ["ctrl-alt-down"];
+    "move_left" "Move Pane Left" MoveLeft ["cmd-alt-shift-left"], ["alt-shift-left"];
+    "move_right" "Move Pane Right" MoveRight ["cmd-alt-shift-right"], ["alt-shift-right"];
+    "move_up" "Move Pane Up" MoveUp ["cmd-alt-shift-up"], ["alt-shift-up"];
+    "move_down" "Move Pane Down" MoveDown ["cmd-alt-shift-down"], ["alt-shift-down"];
     "divider_left" "Move Divider Left" DividerLeft ["cmd-ctrl-left"], ["ctrl-alt-shift-left"];
     "divider_right" "Move Divider Right" DividerRight ["cmd-ctrl-right"], ["ctrl-alt-shift-right"];
     "divider_up" "Move Divider Up" DividerUp ["cmd-ctrl-up"], ["ctrl-alt-shift-up"];
