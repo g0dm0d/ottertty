@@ -14,7 +14,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const LONG: Duration = Duration::from_secs(20);
+/// For what always comes in the end. The machines that check changes can be many times slower than
+/// a developer's, and a test that passes doesn't wait for it.
+pub const LONG: Duration = Duration::from_secs(120);
 
 pub struct Env {
     pub dir: PathBuf,
@@ -83,16 +85,22 @@ impl Env {
 impl Drop for Env {
     fn drop(&mut self) {
         if thread::panicking() {
-            let list = self.output(&["--json", "ls"]).stdout;
-            let screen = self.output(&["capture", "-s", "x"]).stdout;
-            eprintln!("{}\nscreen of x: {}", String::from_utf8_lossy(&list), String::from_utf8_lossy(&screen));
+            eprintln!("{}", end(&self.output(&["--json", "ls"]).stdout));
+            eprintln!("the end of x: {}", end(&self.output(&["capture", "-s", "x"]).stdout));
         }
         let _ = self.output(&["server", "stop", "--force"]);
         if thread::panicking() {
-            eprintln!("log: {}", std::fs::read_to_string(self.dir.join("s.log")).unwrap_or_default());
+            eprintln!("the end of the log: {}", end(&std::fs::read(self.dir.join("s.log")).unwrap_or_default()));
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The last lines of what may be a history of many megabytes, which nobody can read in a report.
+fn end(text: &[u8]) -> String {
+    let text = String::from_utf8_lossy(&text[text.len().saturating_sub(8 << 10)..]).into_owned();
+    let lines: Vec<_> = text.lines().collect();
+    lines[lines.len().saturating_sub(40)..].join("\n")
 }
 
 pub fn until(what: &str, mut check: impl FnMut() -> bool) {

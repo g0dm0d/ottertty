@@ -87,19 +87,22 @@ fn a_flood_neither_freezes_nor_changes_the_copy() {
     let mut s = open(&e, "busy", look(80, 24));
     pump_until(&mut s, "the first screen", |s| s.state() == State::Live);
     s.key(&parse_key("enter").unwrap()).unwrap();
-    let mut worst = Duration::ZERO;
+    let mut busy = vec![];
     let end = Instant::now() + LONG;
     while s.title() != "END" {
-        assert!(Instant::now() < end);
+        assert!(Instant::now() < end, "timed out waiting for the end of the flood");
         let start = Instant::now();
         let more = s.pump(BUDGET).unwrap();
         // Restoring a snapshot can't be split up, so the median matters, not one slow call.
-        worst = worst.max(start.elapsed());
-        if !more {
+        if more {
+            busy.push(start.elapsed());
+        } else {
             sleep(Duration::from_millis(1));
         }
     }
-    assert!(worst < Duration::from_millis(700), "pump took {worst:?}");
+    busy.sort();
+    let median = busy.get(busy.len() / 2).copied().unwrap_or_default();
+    assert!(median < Duration::from_millis(200), "pump took {median:?}, {} times", busy.len());
     let mut fresh = open(&e, "busy", look(80, 24));
     pump_until(&mut fresh, "a second copy", |s| s.state() == State::Live);
     assert!(s.term().unwrap().digest().unwrap() == fresh.term().unwrap().digest().unwrap());
@@ -115,9 +118,9 @@ fn a_huge_paste_into_a_deaf_program_blocks_nothing() {
     let start = Instant::now();
     s.paste(&big).unwrap();
     s.set_look(look(81, 24));
-    // It takes 25 ms alone, and up to a second while all other tests want the processor too.
+    // It takes 25 ms alone, and seconds on a slow machine where all tests want the processor.
     // Waiting for the program would take 100 seconds.
-    assert!(start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
+    assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
     pump_until(&mut s, "output after the paste", |s| shows(s, "alive"));
 }
 

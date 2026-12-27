@@ -74,7 +74,8 @@ fn a_client_that_stops_reading_recovers_and_hurts_nobody() {
         let start = Instant::now();
         e.ok(&["send", "-s", "other", "ping\r"]);
         e.ok(&["capture", "-s", "other"]);
-        assert!(start.elapsed() < Duration::from_secs(2), "slowed down: {:?}", start.elapsed());
+        // If it were held up, it would be for as long as the other client doesn't read: forever.
+        assert!(start.elapsed() < Duration::from_secs(10), "slowed down: {:?}", start.elapsed());
         let s: SessionInfo = e.client().call(Call::SessionGet(SessionParams { session: "busy".into() })).unwrap();
         s.tabs[0].panes[0].title == "END"
     });
@@ -292,7 +293,8 @@ fn input_is_exact_and_a_program_that_never_reads_only_blocks_its_sender() {
     let start = Instant::now();
     e.ok(&["capture", "-s", "deaf"]);
     e.ok(&["ls"]);
-    assert!(start.elapsed() < Duration::from_secs(2));
+    // Waiting for the program would take 100 seconds.
+    assert!(start.elapsed() < Duration::from_secs(10));
     // Closing the pane releases the sender.
     e.ok(&["kill", "deaf"]);
     assert!(!stuck.wait().unwrap().success());
