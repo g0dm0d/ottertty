@@ -1,51 +1,89 @@
+<div align="center">
+
+<img src="assets/icon.svg" width="112" alt="">
+
 # ottertty
 
-An open source, native terminal multiplexer written in Rust. *Otter* + *TTY*.
+**The terminal multiplexer that keeps your programs running and shows which agent needs you.**
+
+Native, in Rust. *Otter* + *TTY*.
+
+[![CI](https://github.com/g0dm0d/ottertty/actions/workflows/ci.yml/badge.svg)](https://github.com/g0dm0d/ottertty/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+![macOS and Linux](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux-lightgrey)
+
+[Install](#install) · [First steps](#first-steps) · [Guide](docs/GUIDE.md) · [Agents](docs/AGENTS.md) · [Settings](docs/SETTINGS.md)
+
+[![A tour of ottertty: a server and tests in split panes, the leader key, Pi fixing a failing test on a local model while omp asks a question, the review of its changes, lazygit in a floating pane, looks and themes, and programs that go on after the window was closed](assets/demo/tour.webp)](assets/demo/tour.mp4)
+
+<sub>One take in the real app with Pi and omp on a local Qwen model, waits shortened. Click it for a video you can pause.</sub>
+
+</div>
+
+## Why ottertty
 
 - **Programs outlive the window.** A background server owns them: close the window, open it again, and everything is still running. After a reboot, layout, history and agents' conversations come back.
-- **You see what your agents are doing.** Claude Code, Codex, OpenCode, omp and Pi show on their tabs whether they work, need you or have finished. Cmd+J takes you to the next one that needs you.
+- **You see what your agents are doing.** Claude Code, Codex, OpenCode, omp and Pi show on their tabs whether they work, need you or have finished.
 - **People, scripts and agents use the same CLI.** Whatever the window does, `ottertty` does too, with `--json`.
 - **Native.** GPUI for the window and Ghostty's terminal core. No web view, no account, no telemetry.
 
-![Claude Code starts a server and the tests in panes next to it, and fixes the test that fails](assets/demo/agent.gif)
-
-*Claude Code uses the terminal it runs in: it starts the server and the tests in panes you can see, reads what they print, and fixes the bug.*
-
-**Status:** early development, macOS on Apple Silicon and Linux (Wayland and X11). On Linux most shortcuts use Ctrl+Shift where macOS uses Cmd, and plain Ctrl for keys programs hardly use: Ctrl+T, Ctrl+F, Ctrl+B, Ctrl+1 to Ctrl+9 for tabs, Ctrl+= and Ctrl+- ([all keys](docs/GUIDE.md#the-window); Ctrl+Shift+P shows them all).
+> [!NOTE]
+> Early development. Runs on macOS on Apple Silicon and on Linux (Wayland and X11). The keys below are those of macOS; Linux mostly uses Ctrl+Shift instead of Cmd ([all keys](docs/GUIDE.md#the-window)).
 
 ## What it does
 
-### Shows which agent needs you
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="assets/demo/agents.png" alt="The sidebar shows one agent at work and one with a question">
 
-Cmd+B opens the sidebar with all sessions and their agents, Cmd+J goes to the next one that waits for you, and Cmd+I lists what all of them say. [More about agents](docs/AGENTS.md)
+**Shows which agent needs you**<br>
+Cmd+B lists all sessions and their agents, Cmd+J goes to the next one that waits for you. Agents run servers and tests in panes you can watch. [Agents](docs/AGENTS.md)
 
-![The sidebar shows three agents; Cmd+J goes to the one with a question](assets/demo/inbox.gif)
+</td>
+<td width="50%" valign="top">
+<img src="assets/demo/leader.png" alt="After the leader key, the window lists the keys that can follow">
 
-### Has a shortcut for everything
+**Has a key for everything, and tells you which**<br>
+Press the leader, Cmd+;, and the window shows what can follow: splits, zoom, resizing, tabs, sessions. Every key can be changed. [Keys](docs/GUIDE.md#the-leader)
 
-Splits, tabs, zoom and floating panes, and [your own functions](docs/SETTINGS.md) on any key, such as lazygit over your work. Cmd+P finds the rest. [All keys](docs/GUIDE.md#the-window)
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="assets/demo/float.png" alt="lazygit in a floating pane over the others">
 
-![Panes are split, zoomed and resized, and lazygit opens in a floating pane](assets/demo/panes.gif)
+**Floats a pane over your work**<br>
+Cmd+E for a quick shell, or a key of your own for lazygit and the like, in a few lines of Lua. [Your own functions](docs/SETTINGS.md#the-file)
 
-### Keeps programs running without a window
+</td>
+<td width="50%" valign="top">
+<img src="assets/demo/themes.png" alt="The same window in a dark and a light theme">
 
-![The app quits and is opened again; the server in it went on](assets/demo/survive.gif)
+**Looks the way you want**<br>
+Five looks and sixteen themes that you see as you move through the list, or your own bars, widgets, motion and rules. [Looks](docs/SETTINGS.md#looks)
 
-### Does the same from scripts
+</td>
+</tr>
+</table>
 
-![ottertty split, run --wait, search and ls in a shell](assets/demo/cli.gif)
+And also:
 
-### Looks the way you want
-
-Choose a look and a theme from the palette and see each one as you move through the list, or [write your own](docs/SETTINGS.md#looks), as in these recordings.
-
-![Looks and themes change while moving through the palette](assets/demo/looks.gif)
+- **Other computers** over SSH in the same window, with their ports and files. [More](docs/GUIDE.md#other-computers)
+- **Agents in git worktrees**, each with a branch and a tab of its own. [More](docs/AGENTS.md#statuses-and-starting-agents)
+- **Closed by mistake?** Cmd+Shift+T brings back a pane, tab or session with its history. [More](docs/GUIDE.md#closed-by-mistake)
+- **Search** in all panes and their history, **pictures** with the kitty graphics protocol, and **shell integration** for zsh, bash and fish without setup.
 
 ## Install
 
-On a Mac with Apple Silicon, download the `.dmg` from the [releases](../../releases), open it and drag ottertty into Applications. It has no certificate from Apple yet, so macOS refuses the first start: allow it in System Settings → Privacy & Security → Open Anyway. The releases also have the server and the command line for Linux.
+**macOS, Apple Silicon:** download the `.dmg` from the [releases](../../releases), open it and drag ottertty into Applications. It has no certificate from Apple yet, so macOS refuses the first start: allow it in System Settings → Privacy & Security → Open Anyway.
+
+**Linux:** build it as below. The releases have the server and the command line, without the window.
 
 ### Build it yourself
+
+<details>
+<summary><b>macOS</b></summary>
 
 You need Apple's Command Line Tools (`xcode-select --install`), [rustup](https://rustup.rs) and Zig 0.17 (`brew install zig`). Then, in a copy of this repository:
 
@@ -58,7 +96,12 @@ If ottertty.app is already in `~/Applications`, it is replaced there.
 
 To get a disk image instead, with the app to drag into Applications, run `scripts/bundle-macos.sh --dmg` (needs `brew install uv`).
 
-On Linux you need [rustup](https://rustup.rs), Zig 0.17 and the headers of fontconfig, Wayland, xkbcommon-x11 and x11-xcb (on Debian and Ubuntu `libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev`, on Arch `fontconfig wayland libxkbcommon-x11 libx11`). Then:
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+You need [rustup](https://rustup.rs), Zig 0.17 and the headers of fontconfig, Wayland, xkbcommon-x11 and x11-xcb (on Debian and Ubuntu `libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev`, on Arch `fontconfig wayland libxkbcommon-x11 libx11`). Then:
 
 ```sh
 scripts/install-linux.sh              # builds both programs and puts them into ~/.local/bin, with a menu entry
@@ -66,6 +109,8 @@ ottertty open
 ```
 
 `--prefix DIR` installs elsewhere, `--uninstall` takes it away again.
+
+</details>
 
 ### Afterwards
 
