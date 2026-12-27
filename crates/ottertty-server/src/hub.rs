@@ -833,7 +833,7 @@ impl Hub {
             Call::PaneReport(p) => reply.send(self.report(p)),
             Call::PaneReportResume(p) => reply.send(self.report_resume(p)),
             Call::PaneSeen(p) => reply.send(self.find_pane(&p.target).map(|id| {
-                self.change_status(id, Records::seen);
+                self.change_status(id, |r| r.seen(process::group_exists));
                 Empty {}
             })),
             Call::PaneWrite(p) => {

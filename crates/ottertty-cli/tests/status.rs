@@ -60,6 +60,29 @@ fn a_program_reports_through_its_terminal() {
     assert_eq!(state(&e, "a"), None);
 }
 
+/// Else there would be no agent to send a selection to after one has finished.
+#[test]
+fn an_agent_that_waits_stays_after_its_result_was_seen() {
+    let e = Env::new("st-seen");
+    std::fs::write(
+        e.dir.join("agent"),
+        r"for s in done error; do printf '\033]7501;state='$s':app=claude-code:msg=ZW5k\033\\'; read x; done",
+    )
+    .unwrap();
+    e.ok(&["new", "a", "-c", e.dir.to_str().unwrap(), "--", "/bin/sh", "-i"]);
+    e.ok(&["send", "-s", "a", "sh ./agent\n"]);
+    for end in [State::Done, State::Error] {
+        wait_state(&e, "a", Some(end));
+        seen(&e, "a");
+        wait_state(&e, "a", Some(State::Idle));
+        let s = status(&e, "a").unwrap();
+        assert_eq!((s.app.as_str(), s.message.as_str()), ("claude-code", ""));
+        e.ok(&["send-key", "-s", "a", "enter"]);
+    }
+    // It has ended.
+    wait_state(&e, "a", None);
+}
+
 #[test]
 fn a_command_reports_for_its_pane() {
     let e = Env::new("st-cli");

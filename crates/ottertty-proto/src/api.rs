@@ -1002,7 +1002,7 @@ methods! {
     PaneDetach(StreamParams) -> Empty = "pane.detach", "Closes a stream. Its pane keeps running.";
     PaneReport(ReportParams) -> Empty = "pane.report", "Sets or removes a status, for programs that can't write OSC 7501 to the pane.";
     PaneReportResume(ReportResumeParams) -> Empty = "pane.report_resume", "Says how to continue the calling program after a restart, for programs that don't send OSC 7577.";
-    PaneSeen(PaneParams) -> Empty = "pane.seen", "Removes the pane's done and error statuses, because the user has looked at it.";
+    PaneSeen(PaneParams) -> Empty = "pane.seen", "Removes the pane's done and error statuses, because the user has looked at it. A program that gave its name and still runs becomes idle.";
     PaneClose(PaneParams) -> Empty = "pane.close", "Closes a pane and ends its program.";
     ClosedList(Empty) -> ClosedInfos = "closed.list", "Lists the panes, tabs and sessions that were closed and can be opened again.";
     ClosedReopen(ReopenParams) -> PanePlace = "closed.reopen", "Opens again what was closed, in its old place and with its history, and focuses it. Agents go on with their conversation; other programs are offered.";

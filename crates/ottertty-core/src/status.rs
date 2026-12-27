@@ -166,9 +166,25 @@ impl Records {
         self.entries.values().any(|e| e.group.is_some() && e.record.state.is_transient())
     }
 
-    /// The user has looked at the pane.
-    pub fn seen(&mut self) -> bool {
-        self.retain(|e| e.record.state.is_transient())
+    /// The user has looked at the pane. What has ended is forgotten, but a program that gave its
+    /// name and still runs, such as an agent, now waits for the user.
+    pub fn seen(&mut self, exists: impl Fn(i32) -> bool) -> bool {
+        let mut waits = false;
+        if let Some(e) = self.entries.get_mut("")
+            && !e.record.state.is_transient()
+            && !e.record.app.is_empty()
+            && e.group.is_some_and(exists)
+        {
+            self.clock += 1;
+            e.changed = self.clock;
+            e.record = Record {
+                app: std::mem::take(&mut e.record.app),
+                title: std::mem::take(&mut e.record.title),
+                ..Record::default()
+            };
+            waits = true;
+        }
+        self.retain(|e| e.record.state.is_transient()) || waits
     }
 
     /// The record to show for the pane, with the app it may have from a record above it.
@@ -256,7 +272,7 @@ mod tests {
         assert_eq!(ids(&r), ["c", "d"]);
         assert_eq!(r.most_urgent().unwrap().id, "d");
         assert!(!r.ended());
-        assert!(r.seen());
+        assert!(r.seen(|_| true));
         assert_eq!(r.most_urgent(), None);
 
         for i in 0..MAX_RECORDS {
@@ -282,6 +298,25 @@ mod tests {
         assert!(r.check_groups(|_| false));
         assert_eq!(ids(&r), ["x", "y"]);
         assert!(!r.needs_check());
+    }
+
+    #[test]
+    fn a_named_program_that_still_runs_waits_after_it_was_seen() {
+        let agent = |state| Record { app: "agent".into(), message: "end".into(), ..record("", state) };
+        for state in [State::Done, State::Error] {
+            let mut r = Records::default();
+            r.apply(Report::Set(agent(state)), Some(7));
+            r.apply(Report::Set(record("task", State::Done)), Some(7));
+            assert!(r.seen(|g| g == 7));
+            assert_eq!(ids(&r), [""]);
+            assert_eq!(r.most_urgent(), Some(Record { message: String::new(), ..agent(State::Idle) }));
+            assert!(!r.seen(|_| true));
+            assert!(r.check_groups(|_| false));
+
+            r.apply(Report::Set(agent(state)), Some(7));
+            assert!(r.seen(|_| false));
+            assert_eq!(r.most_urgent(), None);
+        }
     }
 
     #[test]
