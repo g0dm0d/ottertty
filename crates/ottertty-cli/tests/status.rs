@@ -191,7 +191,7 @@ fn the_installed_hook_tells_an_agent_where_it_runs() {
     let var = format!("HOOK={hook}");
     e.ok(&["new", "a", "--env", &var, "--keep-open", "--", "/bin/sh", "-c", "echo {} | eval \"$HOOK\"; echo END"]);
     let hello = e.wait_for("a", "END").replace('\n', "");
-    assert!(hello.contains("ottertty skill show") && hello.contains("in pane p_"), "{hello}");
+    assert!(hello.contains("skill show") && hello.contains("run --wait") && hello.contains("in pane p_"), "{hello}");
 
     // Outside ottertty, or when it's gone, it says nothing and doesn't fail.
     for vars in [vec![], vec![("OTTERTTY_BIN", "/nowhere"), ("OTTERTTY_PANE", "p_x")]] {

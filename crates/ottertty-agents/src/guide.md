@@ -4,13 +4,20 @@ ottertty keeps terminal programs running in a background server. A session has t
 
 `$OTTERTTY_PANE` is the ID of your own pane. Commands act on it unless you name another one with `-p PANE` or `-s SESSION`. IDs never change. Every command takes `--json`.
 
+## What to run where
+
+- **In a pane:** tests, builds, installs, and whatever may take over 20 seconds, with `run --wait`. Servers and watchers, with `split --keep-open`. The user wants to watch these, so don't hide them in your own shell.
+- **In your own shell:** quick commands, such as `git status`, `grep` or reading a file.
+
 ## Run something and get the result
 
 ```sh
 ottertty run --wait -- cargo test
 ```
 
-Opens a pane below yours, waits, prints the output, returns the exit code and closes the pane. Good for what the user may want to watch. For quick commands, your own shell tool is simpler.
+Opens a pane below yours, waits, prints the output, returns the exit code and closes the pane. Use your shell tool's background mode for long commands. If that tool stops waiting, for example at its time limit, COMMAND goes on in its pane: find it with `ottertty ls`, then `capture` or `close` it.
+
+COMMAND is a program with its arguments. For pipes, `&&` or variables, use `-- sh -c '…'`.
 
 `ottertty run --here --wait -- make` runs the command in the shell that is already open in your pane and waits at its empty prompt; it fails if the pane is busy.
 

@@ -98,9 +98,14 @@ pub fn hook(socket: &Path) -> Result {
         let _ = Client::connect(socket).and_then(|mut c| c.call::<Empty>(Call::PaneReportResume(params)));
     }
     let text = format!(
-        "This session runs in ottertty, a terminal multiplexer, in pane {pane}. To run servers, watchers or long \
-         commands in panes the user can see, or to read and control other panes, first run `ottertty skill show` \
-         (or `\"$OTTERTTY_BIN\" skill show`).\n"
+        "This session runs in ottertty, a terminal multiplexer, in pane {pane}. The user watches work in its panes, \
+         so run these there and not hidden in your own shell:\n\
+         - Tests, builds, installs and whatever may take over 20 seconds: `\"$OTTERTTY_BIN\" run --wait -- COMMAND`. \
+         It opens a pane, prints the output, returns the exit code and closes the pane. Use your \
+         shell tool's background mode for long ones: if that tool stops waiting, COMMAND goes on in its pane.\n\
+         - Servers and watchers: `\"$OTTERTTY_BIN\" split right --keep-open -- COMMAND`. It prints the new pane's ID.\n\
+         Quick commands stay in your own shell. To read or control other panes, or work with other agents, first run \
+         `\"$OTTERTTY_BIN\" skill show`.\n"
     );
     print(text.as_bytes())
 }
