@@ -352,9 +352,14 @@ impl Term {
         Ok(!erased)
     }
 
-    /// Processes program output and returns the terminal's replies to it.
+    /// Processes program output and returns the terminal's replies to it. A selection ends when
+    /// the output changes its text.
     pub fn feed(&mut self, data: &[u8]) -> Result<Vec<u8>> {
+        let selected = self.selected()?;
         self.inner.vt_write(data);
+        if let Some(before) = selected {
+            self.end_rewritten(&before)?;
+        }
         self.replies()
     }
 
@@ -368,11 +373,17 @@ impl Term {
     /// a copy follows the cell the server has, or a picture would move its
     /// cursor differently than on the server. The window's own cell in
     /// `cell_width`/`cell_height` stays as it is; the mouse uses it.
+    ///
+    /// A new size ends the selection: the text moves, and programs draw theirs again.
+    /// A match that was found stays selected.
     pub fn follow_size(&mut self, cols: u16, rows: u16, cell: Option<(u16, u16)>) -> Result<()> {
         let (width, height) = match cell {
             Some((w, h)) => (w.into(), h.into()),
             None => self.inner_cell()?,
         };
+        if self.find.is_none() && self.size()? != (cols, rows) {
+            self.clear_selection()?;
+        }
         self.inner.resize(cols, rows, width, height)?;
         Ok(())
     }

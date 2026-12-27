@@ -5,11 +5,14 @@
 use crate::{Modifiers, Result, Term};
 use libghostty_vt::{
     Terminal, fmt,
-    grid_ref::GridRef,
+    grid_ref::{GridRef, TrackedGridRef},
     mode::Mode,
     mouse, paste,
-    point::{Coordinate, Point},
-    selection::gesture::{self, Autoscroll, AutoscrollTickEvent, DragEvent, Gesture, PressEvent, ReleaseEvent},
+    point::{Coordinate, Point, Space},
+    selection::{
+        Order, Selection,
+        gesture::{self, Autoscroll, AutoscrollTickEvent, DragEvent, Gesture, PressEvent, ReleaseEvent},
+    },
 };
 use std::time::Duration;
 
@@ -60,6 +63,8 @@ pub enum Select {
 
 pub(crate) struct Pointer {
     pub(crate) gesture: Gesture<'static>,
+    /// Whether the button is held that selects.
+    held: bool,
     press: PressEvent<'static>,
     drag: DragEvent<'static>,
     tick: AutoscrollTickEvent<'static>,
@@ -74,6 +79,7 @@ impl Pointer {
         encoder.set_track_last_cell(true);
         Ok(Pointer {
             gesture: Gesture::new()?,
+            held: false,
             press: PressEvent::new()?,
             drag: DragEvent::new()?,
             tick: AutoscrollTickEvent::new()?,
@@ -82,6 +88,22 @@ impl Pointer {
             event: mouse::Event::new()?,
         })
     }
+}
+
+/// The part of a selection that output can change, as it was before the output.
+pub(crate) struct Selected {
+    from: TrackedGridRef<'static>,
+    /// None if all of the selection is in the history. That can only be erased.
+    text: Option<String>,
+}
+
+fn text_of(t: &Terminal<'_>, selection: Selection<'_>) -> Result<String> {
+    let mut f = fmt::Formatter::new(t)?;
+    f.set_format(fmt::Format::Plain)?;
+    f.set_trim(true)?;
+    f.set_unwrap(true)?;
+    f.set_selection(Some(selection))?;
+    Ok(String::from_utf8_lossy(&f.format_alloc(None)?).into_owned())
 }
 
 /// The visible cell nearest to a position.
@@ -186,6 +208,7 @@ impl Term {
         let p = &mut self.pointer;
         let selection = match step {
             Select::Press { time } => {
+                p.held = true;
                 p.press.set_position(x, y)?;
                 p.press.set_time(time)?.set_repeat_interval(REPEAT)?.set_repeat_distance(f64::from(cell.0))?;
                 p.press.apply(&mut p.gesture, t, t.grid_ref(Point::Viewport(at))?)?
@@ -199,6 +222,7 @@ impl Term {
                 p.tick.apply(&mut p.gesture, t, at, geometry)?
             }
             Select::Release => {
+                p.held = false;
                 p.release.apply(&mut p.gesture, t, Some(t.grid_ref(Point::Viewport(at))?))?;
                 return Ok(false);
             }
@@ -213,15 +237,57 @@ impl Term {
         Ok(())
     }
 
+    /// Remembers what is selected, for [`end_rewritten`](Self::end_rewritten) after some output.
+    /// None if there is nothing to look after: while the button is held, the next move of the
+    /// mouse selects again anyway.
+    pub(crate) fn selected(&self) -> Result<Option<Selected>> {
+        if self.pointer.held {
+            return Ok(None);
+        }
+        let t = &self.inner;
+        let Some(selection) = t.selection()? else { return Ok(None) };
+        let s = selection.to_ordered(Order::Forward)?;
+        // Programs can't write to the history, and reading all of it would take long.
+        if t.point_from_grid_ref(s.end(), Space::Active)?.is_none() {
+            let Some(end) = t.point_from_grid_ref(s.end(), Space::Screen)? else { return Ok(None) };
+            return Ok(Some(Selected { from: t.track_grid_ref(Point::Screen(end))?, text: None }));
+        }
+        let from = match t.point_from_grid_ref(s.start(), Space::Active)? {
+            Some(at) => at,
+            None if s.rectangle() => {
+                let left = t.point_from_grid_ref(s.start(), Space::Screen)?.map_or(0, |p| p.x);
+                Coordinate { x: left, y: 0 }
+            }
+            None => Coordinate { x: 0, y: 0 },
+        };
+        let from = Point::Active(from);
+        let text = text_of(t, Selection::new(t, t.grid_ref(from)?, s.end(), s.rectangle()))?;
+        Ok(Some(Selected { from: t.track_grid_ref(from)?, text: Some(text) }))
+    }
+
+    /// Ends the selection if output has put something else in its place.
+    pub(crate) fn end_rewritten(&mut self, before: &Selected) -> Result<()> {
+        let t = &self.inner;
+        // The other screen may be showing now.
+        let Some(selection) = t.selection()? else { return Ok(()) };
+        let same = match (before.from.snapshot(t)?, &before.text) {
+            (None, _) => false,
+            (Some(_), None) => true,
+            (Some(from), Some(text)) => {
+                let s = selection.to_ordered(Order::Forward)?;
+                text_of(t, Selection::new(t, from, s.end(), s.rectangle()))? == *text
+            }
+        };
+        if !same {
+            self.clear_selection()?;
+        }
+        Ok(())
+    }
+
     /// The selected text, with wrapped lines joined and trailing blanks dropped.
     pub fn selected_text(&self) -> Result<Option<String>> {
         let Some(selection) = self.inner.selection()? else { return Ok(None) };
-        let mut f = fmt::Formatter::new(&self.inner)?;
-        f.set_format(fmt::Format::Plain)?;
-        f.set_trim(true)?;
-        f.set_unwrap(true)?;
-        f.set_selection(Some(selection))?;
-        let text = String::from_utf8_lossy(&f.format_alloc(None)?).into_owned();
+        let text = text_of(&self.inner, selection)?;
         Ok(Some(text).filter(|t| !t.is_empty()))
     }
 
@@ -362,6 +428,98 @@ mod tests {
         t.select(Select::Release, 49., 45.).unwrap();
         t.feed(b"\r\n1\r\n2\r\n3\r\n4").unwrap();
         assert_eq!(selected(&t), "abcdefgh\nend");
+    }
+
+    /// Six rows, AAAA to FFFF, below four that are in the history, with BBBB selected.
+    fn with_selection() -> Term {
+        let mut t = term(20, 6, "h1\r\nh2\r\nh3\r\nh4\r\nAAAA\r\nBBBB\r\nCCCC\r\nDDDD\r\nEEEE\r\nFFFF");
+        t.select(Select::Press { time: Duration::ZERO }, 1., 25.).unwrap();
+        t.select(Select::Drag { rectangle: false }, 39., 25.).unwrap();
+        t.select(Select::Release, 39., 25.).unwrap();
+        assert_eq!(selected(&t), "BBBB");
+        t
+    }
+
+    #[test]
+    fn a_selection_ends_when_its_text_is_rewritten() {
+        for rewrite in [
+            "\x1b[5A\r\x1b[Jnew1\r\nnew2\r\nnew3",
+            "\x1b[2;1Hb",
+            "\x1b[2J",
+            "\x1b[H\x1b[2J\x1b[3JAAAA\r\nCCCC",
+            "\x1b[H\x1b[M",
+        ] {
+            let mut t = with_selection();
+            t.feed(rewrite.as_bytes()).unwrap();
+            assert_eq!(selected(&t), "", "{rewrite:?}");
+        }
+    }
+
+    #[test]
+    fn a_selection_stays_while_other_text_changes() {
+        for (other, name) in [
+            ("\x1b[6;1Hxxxx", "another row"),
+            ("\x1b[2;10Hxxxx", "the same row"),
+            ("\x1b[2;1HBBBB", "the same text again"),
+            ("\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8", "it goes to the history"),
+        ] {
+            let mut t = with_selection();
+            t.feed(other.as_bytes()).unwrap();
+            assert_eq!(selected(&t), "BBBB", "{name}");
+        }
+        let mut t = with_selection();
+        t.feed(b"\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6").unwrap();
+        t.feed(b"\x1b[H\x1b[Jxxxx").unwrap();
+        assert_eq!(selected(&t), "BBBB", "programs can't rewrite the history");
+        t.feed(b"\x1b[3J").unwrap();
+        assert_eq!(selected(&t), "", "but they can erase it");
+    }
+
+    #[test]
+    fn a_selection_that_begins_in_the_history_ends_when_its_end_is_rewritten() {
+        for rectangle in [false, true] {
+            let select = || {
+                let mut t = with_selection();
+                t.scroll(Scroll::Lines(-2)).unwrap();
+                t.select(Select::Press { time: Duration::from_secs(9) }, 1., 5.).unwrap();
+                t.select(Select::Drag { rectangle }, 39., 65.).unwrap();
+                t.select(Select::Release, 39., 65.).unwrap();
+                assert_eq!(selected(&t), "h3\nh4\nAAAA\nBBBB");
+                t
+            };
+            let mut t = select();
+            t.feed(b"\x1b[3;1Hxxxx\r\n\n\n\n\n").unwrap();
+            assert_eq!(selected(&t), "h3\nh4\nAAAA\nBBBB");
+            let mut t = select();
+            t.feed(b"\x1b[2;1Hxxxx").unwrap();
+            assert_eq!(selected(&t), "");
+        }
+    }
+
+    #[test]
+    fn output_does_not_end_a_selection_while_the_button_is_held() {
+        let mut t = term(20, 3, "one\r\ntwo");
+        t.select(Select::Press { time: Duration::ZERO }, 1., 5.).unwrap();
+        t.select(Select::Drag { rectangle: false }, 29., 25.).unwrap();
+        t.feed(b"\rTWO").unwrap();
+        assert_eq!(selected(&t), "one\nTWO");
+        t.select(Select::Release, 29., 25.).unwrap();
+        t.feed(b"\rtwo").unwrap();
+        assert_eq!(selected(&t), "");
+    }
+
+    #[test]
+    fn a_new_size_ends_the_selection_but_not_a_match() {
+        let mut t = with_selection();
+        t.follow_size(20, 6, None).unwrap();
+        assert_eq!(selected(&t), "BBBB", "the size is the same");
+        t.follow_size(20, 10, None).unwrap();
+        assert_eq!(selected(&t), "");
+        t.find("cccc").unwrap();
+        while t.find_step(Duration::from_millis(5)).unwrap() {}
+        t.find_next(true).unwrap();
+        t.follow_size(30, 6, None).unwrap();
+        assert_eq!(selected(&t), "CCCC");
     }
 
     #[test]
