@@ -7,6 +7,16 @@ local o = ottertty
 -- o.font.size = 13
 -- The space between lines, as a factor of the font size.
 -- o.font.line_height = 1
+-- Fonts of their own for bold and italic text; unset, the font itself is made bold or slanted.
+-- o.font.bold = "Menlo"
+-- o.font.italic = "Menlo"
+-- o.font.bold_italic = "Menlo"
+-- false: signs like -> and != stay apart, also if the font can join them.
+-- o.font.ligatures = true
+-- OpenType features: "ss01" is on, "-zero" off, "cv02=3" has a value.
+-- o.font.features = {}
+-- The least contrast between text and its background, from 1 (colors stay as they are) to 21.
+-- o.contrast = 1
 
 -- The window follows the system between these two.
 -- o.theme.dark = "catppuccin-mocha"
@@ -32,6 +42,36 @@ local o = ottertty
 -- o.window.opacity = 1
 -- o.window.blur = false
 -- o.window.dim = 0.3
+
+-- true: windows come back with the size they had, and a new one gets that of the one in front.
+-- false: they always open with width and height. A desktop that tiles windows decides itself.
+-- o.window.remember_size = true
+-- In points, or in cells: "100c" and "30c".
+-- o.window.width = 900
+-- o.window.height = 600
+-- "normal", "maximized" or "fullscreen".
+-- o.window.start = "normal"
+
+-- true: selected text is copied at once.
+-- o.mouse.copy_on_select = false
+-- The middle button pastes; on Linux what was selected last. By default only on Linux.
+-- o.mouse.middle_click_paste = true
+-- How far the wheel goes, as a factor.
+-- o.mouse.scroll = 1
+-- The key that opens links with a click: "ctrl", "alt" or "cmd". By default "cmd" on macOS, else "ctrl".
+-- o.mouse.link_key = "ctrl"
+-- true: the pane under the mouse gets the focus.
+-- o.mouse.focus_follows = false
+
+-- "auto": the scrollbar shows while you are in the history; or "always", "never".
+-- o.scrollbar = "auto"
+
+-- false: the bell makes no sound.
+-- o.bell = true
+
+-- For new panes: the shell, by default your own, and how much history they keep, in MB.
+-- o.shell = "fish"
+-- o.scrollback = 64
 
 -- The cursor until a program chooses its own: "block", "bar" or "underline".
 -- o.cursor.shape = "bar"

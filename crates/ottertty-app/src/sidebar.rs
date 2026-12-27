@@ -102,7 +102,7 @@ impl WindowView {
             .text_size(size)
             .text_color(fg)
             // The system's buttons lie over it.
-            .when(self.own_titlebar && look.side == Edge::Left && !window.is_fullscreen(), |d| {
+            .when(look.side == Edge::Left && self.has_lights(window), |d| {
                 d.child(self.grip().h(TITLEBAR).flex_shrink_0())
             })
             .children(self.place(Place::SidebarTop, colors, cx).map(|w| div().flex_shrink_0().p_2().child(w)))

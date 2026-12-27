@@ -1,6 +1,6 @@
 //! How a pane's program is started, and with which environment.
 use portable_pty::CommandBuilder;
-use std::{collections::BTreeMap, ffi::OsString, path::Path};
+use std::{collections::BTreeMap, ffi::OsString, os::unix::fs::PermissionsExt, path::Path};
 
 /// What panes get from the server's own environment. The server may have been started by an agent
 /// or from another terminal, and their variables must not leak into every pane.
@@ -51,6 +51,21 @@ pub struct Launch<'a> {
     pub token: &'a str,
     /// The folder with the integration scripts. None leaves shells alone.
     pub scripts: Option<&'a Path>,
+    /// Instead of the user's own shell.
+    pub shell: Option<&'a str>,
+}
+
+/// The program that a setting for the shell means: a path, or a name in PATH. None if there is
+/// no such program.
+pub fn find_shell(name: &str) -> Option<String> {
+    let runs =
+        |p: &Path| p.is_absolute() && p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    if name.contains('/') {
+        return runs(name.as_ref()).then(|| name.to_owned());
+    }
+    let path = std::env::var_os("PATH")?;
+    let found = std::env::split_paths(&path).map(|d| d.join(name)).find(|p| runs(p))?;
+    found.into_os_string().into_string().ok()
 }
 
 /// Tells `ottertty offer` where the integration scripts are.
@@ -123,6 +138,9 @@ pub fn build(launch: &Launch, base: impl Iterator<Item = (OsString, OsString)>) 
     env.env_clear();
     for (k, v) in base.filter(|(k, _)| k.to_str().is_some_and(is_kept)) {
         env.env(k, v);
+    }
+    if let Some(shell) = launch.shell {
+        env.env("SHELL", shell);
     }
     let shell = env.get_shell();
     let own = crate::own_program().ok().filter(|p| p.parent().is_some());
@@ -212,9 +230,9 @@ pub fn build(launch: &Launch, base: impl Iterator<Item = (OsString, OsString)>) 
 const TYPED: &str = "ottertty: typed";
 
 /// A command that runs a line the user typed, in their shell with their aliases.
-pub fn typed(line: &str) -> Vec<String> {
-    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or("/bin/sh".into());
-    [&shell, "-l", "-i", "-c", line, TYPED].map(String::from).to_vec()
+pub fn typed(shell: Option<&str>, line: &str) -> Vec<String> {
+    let own = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or("/bin/sh".into());
+    [shell.unwrap_or(&own), "-l", "-i", "-c", line, TYPED].map(String::from).to_vec()
 }
 
 /// The line in a command that [`typed`] made.
@@ -325,6 +343,7 @@ mod tests {
             socket: "/s".as_ref(),
             token: "t",
             scripts: None,
+            shell: None,
         };
         let (cmd, _) = build(&launch, base.iter().map(|(k, v)| (k.into(), v.into())));
         let get = |k: &str| cmd.get_env(k).and_then(|v| v.to_str());
@@ -333,5 +352,17 @@ mod tests {
             (get("CLAUDECODE"), get("TERM_PROGRAM"), get("OTTERTTY_PANE")),
             (None, Some("ottertty"), Some("p_1"))
         );
+        let (cmd, name) =
+            build(&Launch { shell: Some("/bin/sh"), ..launch }, base.iter().map(|(k, v)| (k.into(), v.into())));
+        assert_eq!((cmd.get_env("SHELL").and_then(|v| v.to_str()), name.as_str()), (Some("/bin/sh"), "sh"));
+    }
+
+    #[test]
+    fn shells_are_found_by_path_or_name() {
+        assert_eq!(find_shell("/bin/sh").as_deref(), Some("/bin/sh"));
+        assert!(find_shell("sh").is_some_and(|p| p.ends_with("/sh")));
+        for wrong in ["", "/", "/bin/no-such-shell", "no-such-shell", "./sh"] {
+            assert_eq!(find_shell(wrong), None, "{wrong}");
+        }
     }
 }

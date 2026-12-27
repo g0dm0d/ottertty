@@ -138,6 +138,8 @@ pub struct Hub {
     /// How things were before the first of the programs that ended just now.
     pub(crate) before: Option<(Instant, store::State)>,
     pub(crate) settings: RestoreSettings,
+    /// The program that the setting for the shell means. None is the user's own.
+    shell: Option<String>,
     pub(crate) settled: bool,
     /// The scripts for shells, if they could be written.
     pub(crate) scripts: Option<PathBuf>,
@@ -155,7 +157,7 @@ type Result<T> = std::result::Result<T, ApiError>;
 
 impl Pane {
     /// What it takes to continue it later, with what the user typed or without.
-    fn saved(&mut self, with_typed: bool) -> store::Pane {
+    fn saved(&mut self, with_typed: bool, shell: Option<&str>) -> store::Pane {
         if self.handle.pid().is_some() {
             self.last_directory = self.handle.directory().into();
             // Once the shell is there, the user has said no, or the program has ended.
@@ -170,7 +172,7 @@ impl Pane {
         let keep = |l: &&String| with_typed && !l.is_empty() && !l.starts_with(' ');
         let typed = self.shell.as_ref().and_then(|s| {
             Some(store::Resume {
-                command: crate::shell::typed(s.info.running.as_ref().filter(keep)?),
+                command: crate::shell::typed(shell, s.info.running.as_ref().filter(keep)?),
                 directory: s.directory.clone(),
             })
         });
@@ -212,6 +214,7 @@ impl Hub {
             closed: vec![],
             before: None,
             settings: RestoreSettings::default(),
+            shell: None,
             settled: false,
             scripts: written.is_ok().then_some(scripts),
         }
@@ -220,7 +223,7 @@ impl Hub {
     /// Brings back what an earlier server saved: the layout, the history, and shells.
     pub fn restore(&mut self, state: &store::State) {
         self.model = state.model();
-        self.settings = state.settings.clone();
+        self.set_settings(state.settings.clone());
         if self.store.careful {
             tracing::warn!("the last start failed, so no program is started again");
         }
@@ -262,7 +265,8 @@ impl Hub {
 
     pub(crate) fn state(&mut self) -> store::State {
         let typed = self.settings.save_history;
-        let panes = self.panes.iter_mut().map(|(id, p)| (id.to_string(), p.saved(typed))).collect();
+        let panes =
+            self.panes.iter_mut().map(|(id, p)| (id.to_string(), p.saved(typed, self.shell.as_deref()))).collect();
         store::State::new(&self.model, panes, self.settings.clone())
     }
 
@@ -641,9 +645,19 @@ impl Hub {
         if !s.save_history {
             self.panes.keys().for_each(|id| self.store.forget(*id));
         }
-        self.settings = s;
+        self.set_settings(s);
         self.save_soon();
         Empty {}
+    }
+
+    /// What of the settings only counts for new panes.
+    pub(crate) fn set_settings(&mut self, s: RestoreSettings) {
+        self.shell = s.shell.as_deref().and_then(crate::shell::find_shell);
+        if let (Some(name), None) = (&s.shell, &self.shell) {
+            tracing::warn!("there is no shell {name:?}, so new panes get the user's own");
+        }
+        ottertty_vt::set_scrollback(s.scrollback.map_or(ottertty_vt::SCROLLBACK, |mb| (mb as usize) << 20));
+        self.settings = s;
     }
 
     fn emit(&mut self, session: Id, kind: EventKind) {
@@ -664,7 +678,7 @@ impl Hub {
         let mut panes = vec![];
         for id in closed.panes() {
             let Some(p) = self.panes.get_mut(&id) else { return };
-            let (pane, title, program) = (p.saved(typed), p.title.clone(), p.handle.command());
+            let (pane, title, program) = (p.saved(typed, self.shell.as_deref()), p.title.clone(), p.handle.command());
             panes.push(SavedPane { id, pane, title, program, history: None });
         }
         self.reopenable.add(closed, panes);
@@ -994,8 +1008,16 @@ impl Hub {
     ) -> Result<()> {
         let token = resume::token();
         let scripts = self.scripts.as_deref().filter(|_| self.settings.shell_integration);
-        let launch =
-            Launch { start, directory, env, pane: pane.as_str(), socket: &self.socket, token: &token, scripts };
+        let launch = Launch {
+            start,
+            directory,
+            env,
+            pane: pane.as_str(),
+            socket: &self.socket,
+            token: &token,
+            scripts,
+            shell: self.shell.as_deref(),
+        };
         let handle = pane::spawn(&launch, self.surroundings(pane, size, keep_open), history)
             .map_err(|e| ApiError::new(ErrorCode::SpawnFailed, format!("can't start the program: {e:#}")))?;
         self.running += 1;

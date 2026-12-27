@@ -39,6 +39,39 @@ end, "Floating Lazygit")
 - **Choose Theme…** in the palette previews each theme as you move through the list and keeps the chosen one on Enter; Esc goes back, and the message it shows says which line of `config.lua` keeps the theme for good.
 - `require("name")` loads `name.lua` from the same folder. The script runs with your rights, like a shell's startup file.
 
+## Windows, mouse and shell
+
+```lua
+o.window.remember_size = false      -- always open with the size below
+o.window.width = 700                -- in points, or in cells: "100c"
+o.window.height = "30c"
+o.window.start = "normal"           -- "maximized", "fullscreen"
+
+o.mouse.copy_on_select = true       -- selected text is copied at once
+o.mouse.middle_click_paste = true   -- the default on Linux
+o.mouse.scroll = 2                  -- the wheel goes twice as far
+o.mouse.link_key = "ctrl"           -- opens links with a click; or "alt", "cmd"
+o.mouse.focus_follows = true        -- the pane under the mouse gets the focus
+
+o.shell = "fish"                    -- a name or a path; unset is your own shell
+o.scrollback = 128                  -- history of a pane, in MB; 64 is the default
+o.scrollbar = "auto"                -- while you are in the history; or "always", "never"
+o.bell = false                      -- no sound
+
+o.font.bold = "Iosevka Heavy"       -- also italic and bold_italic
+o.font.features = { "ss01", "-zero", "cv02=3" }
+o.font.ligatures = false            -- signs like -> and != stay apart
+o.contrast = 4.5                    -- text gets at least this contrast, from 1 to 21
+```
+
+- **Size:** with `remember_size = true`, the default, `width` and `height` only count when there is no size to go by: windows come back as they were, and a new one gets the size of the one in front. A desktop that tiles windows decides about their size itself. A size in cells is meant for one pane, with the bars around it added; on Wayland with a scale like 1.25 it can be off by a cell.
+- **Shell and history** count for new panes. The shell is only for this computer; others use their own.
+- **Selecting and pasting:** on Linux, `copy_on_select` also sets the primary selection, and the middle button pastes that. Elsewhere it pastes the clipboard. While a program uses the mouse itself, hold Shift.
+- **Links:** where there is no link, a click with Ctrl or Alt goes to the program.
+- **Ligatures** join signs, not letters.
+- **Contrast** leaves lines and blocks alone, so that they still join their neighbors.
+- **Colors of selected text** are `o.ui.colors.selection` and `o.ui.colors.selection_text`.
+
 ## Looks
 
 One line changes how the whole window looks:
@@ -83,11 +116,11 @@ o.ui.titlebar = "system"   -- "hidden": the window's own bars take its place
 o.ui.palette = { width = 520, radius = 6 }
 ```
 
-Whether the title bar is hidden is decided when a window opens, so a change shows in the next one. Without it, empty parts of the bars move the window.
+Whether the title bar is hidden is decided when a window opens, so a change shows in the next one. Without it, empty parts of the bars move the window. On Linux it has no close button then either.
 
 To change one value, write `o.ui.tabs.radius = 8`. What you set here stays when you choose another look.
 
-**Colors** are in `o.ui.colors`: `bar`, `backdrop` (behind the panes), `text`, `muted`, `border`, `accent`, `hover`, and `error`, `done`, `blocked`, `working`, `idle` for the signs of programs. A color is one of the theme's (`"fg"`, `"bg"`, `"red"`, `"bright_red"`, and the same for black, green, yellow, blue, magenta, cyan and white), `"accent"` for the color of the session, or `"#1e1e2e"`. `o.alpha("red", 0.5)` makes one see-through, `o.mix("bg", "fg", 0.1)` mixes two.
+**Colors** are in `o.ui.colors`: `bar`, `backdrop` (behind the panes), `text`, `muted`, `border`, `accent`, `hover`, `selection` and `selection_text` (in the panes), and `error`, `done`, `blocked`, `working`, `idle` for the signs of programs. A color is one of the theme's (`"fg"`, `"bg"`, `"red"`, `"bright_red"`, and the same for black, green, yellow, blue, magenta, cyan and white), `"accent"` for the color of the session, or `"#1e1e2e"`. `o.alpha("red", 0.5)` makes one see-through, `o.mix("bg", "fg", 0.1)` mixes two.
 
 **Your own look** starts from a built-in one. It is a plain table, so it can be a file of its own that others use, too:
 

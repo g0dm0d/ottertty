@@ -7,6 +7,7 @@ use crate::{
     motion::Motion,
     theme,
 };
+pub use input::{Extent, LinkKey, MouseInput, Opening, Scrollbar, Shown, Styles};
 use mlua::{Function, HookTriggers, Lua, Table, Value, Variadic, VmState};
 use ottertty_proto::api::{Program, RestoreSettings, Side, TrustWord};
 use ottertty_vt::{Appearance, CursorShape, Rgb};
@@ -20,6 +21,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+mod input;
 mod looks;
 mod motion;
 mod widgets;
@@ -30,8 +32,16 @@ pub struct Config {
     pub font_family: Option<String>,
     /// In points.
     pub font_size: f32,
+    /// Fonts of their own for bold and italic text.
+    pub styles: Styles,
+    /// OpenType features and their values.
+    pub features: Vec<(String, u32)>,
+    /// Signs such as -> become one, if the font can do that.
+    pub ligatures: bool,
     /// The space between lines, as a factor of the font size.
     pub line_height: f32,
+    /// The least contrast between text and what is behind it. 1 leaves colors alone.
+    pub contrast: f32,
     /// For when the system is dark, and when it is light.
     pub dark: Appearance,
     pub light: Appearance,
@@ -39,6 +49,12 @@ pub struct Config {
     pub look: String,
     pub ui: Ui,
     pub window: WindowLook,
+    /// How new windows open.
+    pub opening: Opening,
+    pub mouse: MouseInput,
+    pub scrollbar: Scrollbar,
+    /// The bell makes a sound.
+    pub bell: bool,
     /// How single panes differ.
     pub rules: Vec<Rule>,
     pub motion: Motion,
@@ -65,12 +81,20 @@ impl Default for Config {
         Config {
             font_family: None,
             font_size: 13.,
+            styles: Styles::default(),
+            features: vec![],
+            ligatures: true,
             line_height: 1.,
+            contrast: 1.,
             dark: theme::MOCHA,
             light: theme::LATTE,
             look: "default".into(),
             ui: Ui::default(),
             window: WindowLook::default(),
+            opening: Opening::default(),
+            mouse: MouseInput::default(),
+            scrollbar: Scrollbar::Auto,
+            bell: true,
             rules: vec![],
             motion: Motion::default(),
             cursor: CursorLook::default(),
@@ -303,7 +327,7 @@ fn run(text: &str, directory: Option<&Path>, names: Names) -> mlua::Result<Loade
 /// The table `ottertty`. Settings are plain fields in it.
 fn api(lua: &Lua, state: &Rc<RefCell<State>>, names: Names) -> mlua::Result<Table> {
     let api = lua.create_table()?;
-    for section in ["font", "theme", "themes", "looks", "window", "cursor", "agents"] {
+    for section in ["font", "theme", "themes", "looks", "window", "cursor", "mouse", "agents"] {
         api.set(section, lua.create_table()?)?;
     }
     api.set("ui", looks::tables(lua)?)?;
@@ -571,6 +595,11 @@ impl Reader {
             match key {
                 "family" => config.font_family = r.string(path, v),
                 "size" => config.font_size = r.size(path, v).unwrap_or(config.font_size),
+                "bold" => config.styles.bold = r.string(path, v),
+                "italic" => config.styles.italic = r.string(path, v),
+                "bold_italic" => config.styles.bold_italic = r.string(path, v),
+                "features" => config.features = r.features(path, v),
+                "ligatures" => config.ligatures = r.boolean(path, v).unwrap_or(config.ligatures),
                 "line_height" => {
                     config.line_height = r.number(path, v, 0.8..=2., "a number").unwrap_or(config.line_height)
                 }
@@ -609,11 +638,13 @@ impl Reader {
             }
             true
         });
+        config.opening = self.opening(api.get("window")?);
+        config.mouse = self.mouse(api.get("mouse")?);
         const FUNCTIONS: [&str; 18] = [
             "curve", "animate", "widget", "focus", "rule", "alpha", "mix", "bind", "unbind", "run", "split", "tab",
             "float", "send", "pane", "trust", "uuid", "any",
         ];
-        let sections = ["font", "theme", "themes", "look", "looks", "ui", "window", "cursor"];
+        let sections = ["font", "theme", "themes", "look", "looks", "ui", "window", "cursor", "mouse"];
         self.table("ottertty", Value::Table(api.clone()), |r, key, path, v| {
             match key {
                 "option_as_alt" => config.option_as_alt = r.boolean(path, v).unwrap_or(config.option_as_alt),
@@ -631,6 +662,16 @@ impl Reader {
                 }
                 "shell_integration" => {
                     config.restore.shell_integration = r.boolean(path, v).unwrap_or(config.restore.shell_integration)
+                }
+                "shell" => config.restore.shell = r.string(path, v).map(|s| expand(&s)),
+                "scrollback" => {
+                    config.restore.scrollback = r.number(path, v, 1. ..=1024., "a number").map(|mb| mb as u32)
+                }
+                "bell" => config.bell = r.boolean(path, v).unwrap_or(config.bell),
+                "contrast" => r.amount(path, v, 1. ..=21., &mut config.contrast),
+                "scrollbar" => {
+                    let words = [("auto", Scrollbar::Auto), ("always", Scrollbar::Always), ("never", Scrollbar::Never)];
+                    r.choice(path, v, &words, &mut config.scrollbar);
                 }
                 "accent" => config.accent = r.color(path, v),
                 "tab_bar" => {

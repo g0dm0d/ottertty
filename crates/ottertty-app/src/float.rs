@@ -131,7 +131,7 @@ impl WindowView {
         let Some(info) = tab.panes.iter().find(|p| p.id == f.pane) else { return vec![] };
         let pane = f.pane.clone();
         let look = cx.global::<Settings>().config.ui.panes.clone();
-        let mut worn = self.worn(info, tab, true, false, cx);
+        let mut worn = self.worn(info, tab, (true, false), colors, cx);
         let name = match worn.title.take() {
             Some(Above::Text(text)) => div().child(text),
             Some(Above::Widget(drawn)) => div().child(self.drawn(&drawn, &format!("title {}", f.pane), colors, cx)),

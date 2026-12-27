@@ -221,7 +221,7 @@ impl Hub {
     /// Goes on with the panes of the server that was in this process before.
     pub fn take_over(&mut self, mut handed: Handover) {
         self.model = handed.state.model();
-        self.settings = handed.state.settings.clone();
+        self.set_settings(handed.state.settings.clone());
         self.seq = handed.seq;
         if let Some(p) = handed.appearance.take() {
             self.set_appearance(p);

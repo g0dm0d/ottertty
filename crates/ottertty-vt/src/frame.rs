@@ -1,5 +1,5 @@
 //! What a window draws: rows of cells with final colors.
-use crate::{Picture, Result, Term, pictures};
+use crate::{Picture, Result, Term, contrast, pictures};
 use libghostty_vt::{
     color::Rgb as Color,
     render::{CellIteration, CellIterator, Colors, Dirty, ImageIterator, RenderState, RowIterator},
@@ -119,6 +119,8 @@ pub(crate) struct Render {
     frame: u64,
     /// Something else has read the terminal and consumed its dirty flags.
     pub(crate) stale: std::cell::Cell<bool>,
+    /// The least contrast of text.
+    pub(crate) contrast: f32,
 }
 
 static NEXT_FRAME: AtomicU64 = AtomicU64::new(1);
@@ -135,6 +137,7 @@ impl Render {
             built: Vec::new(),
             frame: 0,
             stale: false.into(),
+            contrast: 1.,
         })
     }
 }
@@ -186,6 +189,9 @@ impl Term {
             if full || row.dirty()? {
                 let selection = row.selection()?.map(|s| (s.start_x, s.end_x));
                 build_row(&mut render.cells.update(row)?, &mut render.graphemes, &mut render.built, &colors)?;
+                if render.contrast > 1. {
+                    contrast::raise(&mut render.built, background, render.contrast);
+                }
                 let out = &mut frame.rows[y];
                 if render.built != out.cells || selection != out.selection {
                     std::mem::swap(&mut out.cells, &mut render.built);

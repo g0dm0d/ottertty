@@ -38,6 +38,8 @@ pub struct Look {
     pub cell_height: u16,
     /// The cursor's look, for the copy alone: the server is never told.
     pub cursor: CursorLook,
+    /// The least contrast of text, for the copy as well.
+    pub contrast: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,6 +247,7 @@ impl Screen {
             // The colors change at once, before the server confirms anything.
             let _ = term.set_appearance(&look.appearance);
             let _ = term.set_default_cursor(look.cursor.shape, look.cursor.blink);
+            term.set_contrast(look.contrast);
         }
         self.look = look;
     }
@@ -495,6 +498,7 @@ impl Screen {
         // A copy never answers programs, so the reports are always empty.
         drop(term.set_appearance(&self.look.appearance)?);
         term.set_default_cursor(self.look.cursor.shape, self.look.cursor.blink)?;
+        term.set_contrast(self.look.contrast);
         term.find(&self.find)?;
         self.term = Some(term);
         // `drawing` stays: a new one would hand out row versions that the window has already cached.

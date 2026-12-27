@@ -120,6 +120,8 @@ impl Reader {
                 "opacity" => r.amount(path, v, 0.3..=1., &mut w.opacity),
                 "blur" => w.blur = r.boolean(path, v).unwrap_or(w.blur),
                 "dim" => r.amount(path, v, 0. ..=0.8, &mut w.dim),
+                // Not a part of a look; see `opening`.
+                "remember_size" | "width" | "height" | "start" => return name == "window",
                 _ => return false,
             }
             true
@@ -167,6 +169,14 @@ impl Reader {
                             }
                             "hover" => {
                                 c.hover = r.tint(path, v).or(c.hover.take());
+                                return true;
+                            }
+                            "selection" => {
+                                c.selection = r.tint(path, v).or(c.selection.take());
+                                return true;
+                            }
+                            "selection_text" => {
+                                c.selection_text = r.tint(path, v).or(c.selection_text.take());
                                 return true;
                             }
                             _ => return false,

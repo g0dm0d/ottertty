@@ -5,7 +5,7 @@ use crate::{
     finder::Finder,
     menu::*,
     pictures::Pictures,
-    pointer::{Pointer, modifiers},
+    pointer::{Bar, Pointer, modifiers},
     rows::{Fonts, Painted, RowCache, color, grid},
     settings::{self, Settings},
     stats::Stats,
@@ -38,6 +38,8 @@ pub enum Wish {
     Follow(String),
     /// Something to tell the user.
     Say(String),
+    /// The mouse went over the pane, and that is how the user moves the focus.
+    Focus,
 }
 
 impl EventEmitter<Wish> for TerminalView {}
@@ -74,6 +76,8 @@ pub struct TerminalView {
     /// A blinking cursor is hidden half of the time.
     blink_hidden: bool,
     pub(crate) pointer: Pointer,
+    /// As it was painted last, if it was.
+    pub(crate) bar: Option<Bar>,
     pub(crate) finder: Option<Finder>,
     stats: Option<Stats>,
     wake: Arc<dyn Fn() + Send + Sync>,
@@ -128,11 +132,12 @@ impl TerminalView {
                 cell_width: 0,
                 cell_height: 0,
                 cursor: shared.config.cursor.clone(),
+                contrast: shared.config.contrast,
             },
             dress: Dress::default(),
             resized: Instant::now(),
             resize: None,
-            fonts: Fonts::new(shared.family(), shared.font_size, shared.config.line_height, window),
+            fonts: Fonts::new(shared.faces(), shared.font_size, shared.config.line_height, window),
             stats: shared.stats.then(Stats::default),
             rows: RowCache::default(),
             pictures: Pictures::default(),
@@ -144,6 +149,7 @@ impl TerminalView {
             cursor_at: Bounds::default(),
             blink_hidden: false,
             pointer: Pointer::new(),
+            bar: None,
             finder: None,
             wake: Arc::new(wake),
             attaching: None,
@@ -262,7 +268,7 @@ impl TerminalView {
             if let Some(text) = text.filter(|_| window.is_window_active() && self.focus.is_focused(window)) {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
             }
-            if bell {
+            if bell && cx.global::<Settings>().config.bell {
                 window.play_system_bell();
             }
         }
@@ -395,7 +401,12 @@ impl TerminalView {
     }
 
     fn paste_clipboard(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(copied) = cx.read_from_clipboard() else { return };
+        if let Some(copied) = cx.read_from_clipboard() {
+            self.paste(copied, window, cx);
+        }
+    }
+
+    pub(crate) fn paste(&mut self, copied: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
         let files = copied.entries().iter().find_map(|e| match e {
             ClipboardEntry::ExternalPaths(p) => Some(p.paths().to_vec()),
             _ => None,
@@ -428,8 +439,9 @@ impl TerminalView {
     fn layout(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let shared = cx.global::<Settings>();
         let line_height = shared.config.line_height;
-        if !self.fonts.fit(&shared.family(), shared.font_size, line_height, window.scale_factor()) {
-            self.fonts = Fonts::new(shared.family(), shared.font_size, line_height, window);
+        let faces = shared.faces();
+        if !self.fonts.fit(&faces, shared.font_size, line_height, window.scale_factor()) {
+            self.fonts = Fonts::new(faces, shared.font_size, line_height, window);
             self.rows = RowCache::default();
         }
         let cell = self.fonts.cell;
@@ -445,6 +457,7 @@ impl TerminalView {
             cell_width: device(cell.width),
             cell_height: device(cell.height),
             cursor,
+            contrast: shared.config.contrast,
         };
         if self.screen.is_none() {
             if self.look != look {
@@ -490,6 +503,8 @@ impl TerminalView {
         if let Some(screen) = &mut self.screen {
             self.pictures.update(screen, window);
         }
+        let place = self.screen.as_ref().and_then(Screen::term).and_then(|t| t.place().ok()).unwrap_or_default();
+        self.bar = Bar::new(place, cx.global::<Settings>().config.scrollbar, bounds);
         let frame = match self.screen.as_mut().map(Screen::frame) {
             // Nothing has arrived yet.
             None => {
@@ -540,16 +555,21 @@ impl TerminalView {
         // The match one is at has to stand out from the others.
         let selected = match self.finder {
             Some(_) => color(self.look.appearance.palette[4]).opacity(0.5),
-            None => color(frame.foreground).opacity(0.25),
+            None => self.dress.selection.unwrap_or(color(frame.foreground).opacity(0.25)),
         };
+        let selected_text = self.dress.selection_text.filter(|_| self.finder.is_none());
         for (y, row) in self.rows.rows.iter().enumerate() {
             row.paint_selection(row_at(y), fonts, selected, window);
         }
         self.pictures.paint(PictureLayer::BelowText, origin, cell, window);
         for (y, row) in self.rows.rows.iter().enumerate() {
-            row.paint_text(row_at(y), fonts, window);
+            row.paint_text(row_at(y), fonts, selected_text, window);
         }
         self.pictures.paint(PictureLayer::AboveText, origin, cell, window);
+        if let Some(bar) = &self.bar {
+            let strong = if self.pointer.is_scrolling() { 0.6 } else { 0.35 };
+            window.paint_quad(fill(bar.thumb, color(frame.foreground).opacity(strong)).corner_radii(px(2.)));
+        }
         let Some((cursor, under)) = frame.cursor.and_then(|c| locate(c, frame)) else { return };
         let at = row_at(usize::from(cursor.y)) + point(cell.width * f32::from(cursor.x), px(0.));
         let block = Bounds::new(at, size(cell.width * f32::from(under.width.max(1)), cell.height));
@@ -595,7 +615,7 @@ fn paint_cursor(
             window.paint_quad(fill(block, paint));
             let cell = Cell { fg: under.bg.unwrap_or(frame.background), ..under.clone() };
             let single: Painted = RowCache::single(&cell, fonts, window);
-            single.paint_text(block.origin, fonts, window);
+            single.paint_text(block.origin, fonts, None, window);
         }
         CursorShape::HollowBlock => window.paint_quad(outline(block, paint, BorderStyle::Solid)),
         CursorShape::Bar => {
@@ -655,7 +675,7 @@ impl Render for TerminalView {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
-                this.point_at_link(e.modifiers.platform, cx);
+                this.point_at_link(e.modifiers, cx);
             }))
             .child(terminal.size_full())
             .children(self.finder_bar(cx))

@@ -113,6 +113,7 @@ fn main() -> ExitCode {
         let start = match far {
             Some(at) => window::Start::Far(at, args.session.clone()),
             None => {
+                settings::prepare(&asked);
                 let session = session::open(&asked, args.session.as_deref())?;
                 window::Start::Session(asked, session.id)
             }

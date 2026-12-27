@@ -1,15 +1,22 @@
 //! All windows of the app, and what they have to know about each other.
 use crate::{
+    dress::Dress,
     menu::NewWindow,
     palette::Item,
+    rows::Fonts,
     servers, session,
     settings::{self, Settings},
+    widgets::TITLEBAR,
     window::{Pick, Start, WindowView},
 };
 use futures::{StreamExt, channel::mpsc};
 use gpui::*;
 use ottertty_client::{
-    Address, config, hosts, places,
+    Address,
+    config::{self, Config, Extent, Opening, Shown, TabBar},
+    hosts,
+    look::Position,
+    places,
     places::Place,
     running::{First, Request},
     sessions,
@@ -95,24 +102,76 @@ pub fn open(
     cx: &mut App,
 ) -> impl Future<Output = Result<WindowHandle<WindowView>>> + use<> {
     let spot = place.and_then(|p| old_spot(p, cx)).or_else(|| next_spot(cx));
-    let centered = Bounds::centered(None, size(px(900.), px(600.)), cx);
-    let own_titlebar = cfg!(target_os = "macos") && cx.global::<Settings>().config.ui.titlebar_hidden;
+    let Opening { remember_size, start: shown, .. } = cx.global::<Settings>().config.opening;
+    let wanted = first_size(1., cx);
+    // Whether the size is one from the settings and not one that a window had.
+    let set = spot.is_none() || !remember_size;
+    let bounds = match spot {
+        Some((_, old)) if remember_size => old,
+        Some((_, old)) => Bounds::new(old.origin, wanted),
+        None => Bounds::centered(None, wanted, cx),
+    };
+    let own_titlebar = cx.global::<Settings>().config.ui.titlebar_hidden;
     let titlebar = TitlebarOptions {
         title: Some("ottertty".into()),
         appears_transparent: own_titlebar,
         ..TitlebarOptions::default()
     };
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(spot.map_or(centered, |(_, b)| b))),
+        window_bounds: Some(match shown {
+            Shown::Normal => WindowBounds::Windowed(bounds),
+            Shown::Maximized => WindowBounds::Maximized(bounds),
+            Shown::Fullscreen => WindowBounds::Fullscreen(bounds),
+        }),
         display_id: spot.map(|(d, _)| d),
         titlebar: Some(titlebar),
+        window_decorations: Some(if own_titlebar { WindowDecorations::Client } else { WindowDecorations::Server }),
         // On Linux it joins the window with ottertty.desktop: its name and icon in docks and switchers.
         app_id: Some("ottertty".into()),
         ..WindowOptions::default()
     };
     cx.open_window(options, move |window, cx| {
+        // Cells are whole pixels of the screen, which only the window knows.
+        let exact = first_size(window.scale_factor(), cx);
+        if set && shown == Shown::Normal && exact != wanted {
+            window.resize(exact);
+        }
         cx.new(|cx| WindowView::new(start, problems, (first, own_titlebar), window, cx))
     })
+}
+
+/// The size from the settings, on a screen with this scale.
+fn first_size(scale: f32, cx: &App) -> Size<Pixels> {
+    let settings = cx.global::<Settings>();
+    let c = &settings.config;
+    let (cell, _) = Fonts::measure(cx.text_system(), &settings.family(), settings.font_size, c.line_height, scale);
+    let around = around(c);
+    let extent = |e: Extent, cell: Pixels, around: f32| match e {
+        Extent::Points(n) => px(n),
+        // A bit more, so that rounding doesn't cost a cell.
+        Extent::Cells(n) => (cell * f32::from(n) + px(around)).ceil(),
+    };
+    size(extent(c.opening.width, cell.width, around.width), extent(c.opening.height, cell.height, around.height))
+}
+
+/// What a window with one pane has besides the cells: bars, borders and gaps.
+fn around(c: &Config) -> Size<f32> {
+    let (ui, panes) = (&c.ui, &c.ui.panes);
+    let pad =
+        Dress { padding: c.window.padding, radius: ((panes.radius - panes.border).max(0.), 0.), ..Dress::default() };
+    let frame = (f32::from(pad.pad()) + panes.border + panes.gap_out) * 2.;
+    let tabs = if ui.tabs.position == Position::Hidden || c.tab_bar == TabBar::Auto { 0. } else { ui.tabs.height };
+    let status = &ui.status;
+    let widgets = !(status.left.is_empty() && status.center.is_empty() && status.right.is_empty());
+    let mut all = size(frame, frame + tabs + if widgets { status.height } else { 0. });
+    if c.sidebar {
+        all.width += ui.sidebar.width;
+    }
+    // The strip to take the window by, see `WindowView::render`.
+    if cfg!(target_os = "macos") && ui.titlebar_hidden && (tabs == 0. || ui.tabs.position == Position::Bottom) {
+        all.height += f32::from(TITLEBAR);
+    }
+    all
 }
 
 /// The same place as before, if that screen is there and still shows it.

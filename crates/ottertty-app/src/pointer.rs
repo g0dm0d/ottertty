@@ -1,8 +1,14 @@
 //! The mouse: selecting, links, the wheel and reports to programs.
-use crate::view::{TerminalView, Wish};
+use crate::{
+    settings::Settings,
+    view::{TerminalView, Wish},
+};
 use gpui::*;
-use ottertty_client::Screen;
-use ottertty_vt::{Modifiers, Mouse, MouseAction, MouseButton as Button, Select};
+use ottertty_client::{
+    Screen,
+    config::{LinkKey, Scrollbar},
+};
+use ottertty_vt::{Modifiers, Mouse, MouseAction, MouseButton as Button, Place, Scroll, Select};
 use std::time::{Duration, Instant};
 
 /// How often a selection held past the edge scrolls by a line.
@@ -29,6 +35,54 @@ enum Doing {
     Nothing,
     Selecting,
     Reporting(Button),
+    /// Dragging the scrollbar, held this far below the top of its handle.
+    Scrolling(Pixels),
+}
+
+/// The scrollbar's width.
+const BAR: Pixels = px(6.);
+/// The least height of its handle, to get hold of it.
+const HANDLE: Pixels = px(24.);
+
+/// Where the scrollbar is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bar {
+    track: Bounds<Pixels>,
+    pub thumb: Bounds<Pixels>,
+}
+
+impl Bar {
+    /// None if it doesn't show.
+    pub fn new(place: Place, when: Scrollbar, pane: Bounds<Pixels>) -> Option<Bar> {
+        let hidden = when == Scrollbar::Never || (when == Scrollbar::Auto && place.is_at_end());
+        if hidden || place.total <= place.shown || pane.size.height < HANDLE * 2. {
+            return None;
+        }
+        let corner = point(pane.right() - BAR, pane.top());
+        let track = Bounds::new(corner, size(BAR, pane.size.height));
+        let height = (track.size.height * (place.shown as f32 / place.total as f32)).max(HANDLE);
+        let share = place.above as f32 / (place.total - place.shown) as f32;
+        let top = track.top() + (track.size.height - height) * share.min(1.);
+        // A bit narrower than what takes clicks.
+        let thumb = Bounds::new(point(track.left() + px(1.), top), size(BAR - px(2.), height));
+        Some(Bar { track, thumb })
+    }
+
+    /// How many rows are above the view when the top of the handle is at `top`.
+    fn above(&self, top: Pixels, place: Place) -> u64 {
+        let room = (self.track.size.height - self.thumb.size.height).max(px(1.));
+        let share = ((top - self.track.top()) / room).clamp(0., 1.);
+        (share * place.total.saturating_sub(place.shown) as f32).round() as u64
+    }
+}
+
+/// Whether the key is held that makes a click open links.
+fn opens_links(m: gpui::Modifiers, key: LinkKey) -> bool {
+    match key {
+        LinkKey::Ctrl => m.control,
+        LinkKey::Alt => m.alt,
+        LinkKey::Cmd => m.platform,
+    }
 }
 
 pub fn modifiers(m: gpui::Modifiers) -> Modifiers {
@@ -57,6 +111,10 @@ impl Pointer {
         }
     }
 
+    pub fn is_scrolling(&self) -> bool {
+        matches!(self.doing, Doing::Scrolling(_))
+    }
+
     /// Listens to the mouse until the next drawing. Moves and releases count anywhere,
     /// so a selection may leave the window.
     pub fn listen(
@@ -76,14 +134,21 @@ impl Pointer {
         let (v, h) = (view.clone(), hitbox.clone());
         window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && h.is_hovered(window) {
-                v.update(cx, |this, cx| this.mouse_down(e, origin, cx));
+                v.update(cx, |this, cx| this.mouse_down(e, origin, window, cx));
             }
         });
         let (v, h) = (view.clone(), hitbox.clone());
         window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble {
                 let over = h.is_hovered(window);
-                v.update(cx, |this, cx| this.mouse_move(e, origin, over, cx));
+                let follows = cx.global::<Settings>().config.mouse.focus_follows;
+                v.update(cx, |this, cx| {
+                    let idle = e.pressed_button.is_none() && !cx.has_active_drag() && window.is_window_active();
+                    if follows && over && idle && !this.focus.is_focused(window) {
+                        cx.emit(Wish::Focus);
+                    }
+                    this.mouse_move(e, origin, over, cx);
+                });
             }
         });
         let (v, h) = (view.clone(), hitbox.clone());
@@ -127,23 +192,45 @@ impl TerminalView {
         self.act(cx, |s| s.mouse(&Mouse { action, button, mods: modifiers(mods), x, y }));
     }
 
-    fn mouse_down(&mut self, e: &MouseDownEvent, origin: Point<Pixels>, cx: &mut Context<Self>) {
+    fn mouse_down(&mut self, e: &MouseDownEvent, origin: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let (x, y) = self.move_to(e.position, origin);
         let Some(button) = button(e.button) else { return };
         if self.pointer.doing != Doing::Nothing {
             return;
         }
+        let input = &cx.global::<Settings>().config.mouse;
+        let (key, pastes) = (input.link_key, input.middle_click_paste);
+        if let Some(bar) = self.bar.filter(|b| button == Button::Left && b.track.contains(&e.position)) {
+            let on_it = (bar.thumb.top()..bar.thumb.bottom()).contains(&e.position.y);
+            let held = if on_it { e.position.y - bar.thumb.top() } else { bar.thumb.size.height / 2. };
+            self.pointer.doing = Doing::Scrolling(held);
+            return self.drag_bar(e.position.y - held, cx);
+        }
+        if button == Button::Left
+            && opens_links(e.modifiers, key)
+            && let Some(Ok(Some(url))) = self.screen.as_ref().map(|s| s.link_at(x, y))
+        {
+            return cx.emit(Wish::Follow(url));
+        }
+        // Programs can't be told about this key, but Ctrl and Alt mean something to some.
         if button == Button::Left && e.modifiers.platform {
-            if let Some(Ok(Some(url))) = self.screen.as_ref().map(|s| s.link_at(x, y)) {
-                cx.emit(Wish::Follow(url));
-            }
-        } else if self.tracks_mouse() && !e.modifiers.shift {
+            return;
+        }
+        if self.tracks_mouse() && !e.modifiers.shift {
             self.pointer.doing = Doing::Reporting(button);
             self.report(MouseAction::Press, Some(button), e.modifiers, cx);
         } else if button == Button::Left {
             self.pointer.doing = Doing::Selecting;
             let time = self.pointer.start.elapsed();
             self.act(cx, |s| s.select(Select::Press { time }, x, y).map(drop));
+        } else if button == Button::Middle && pastes {
+            #[cfg(target_os = "linux")]
+            let copied = cx.read_from_primary();
+            #[cfg(not(target_os = "linux"))]
+            let copied = cx.read_from_clipboard();
+            if let Some(copied) = copied {
+                self.paste(copied, window, cx);
+            }
         }
     }
 
@@ -164,10 +251,11 @@ impl TerminalView {
                     self.pointer.autoscroll = Some(Self::autoscroll(cx));
                 }
             }
+            Doing::Scrolling(held) => self.drag_bar(e.position.y - held, cx),
             Doing::Reporting(button) => self.report(MouseAction::Move, Some(button), e.modifiers, cx),
             // What the mouse carries over a program is not meant for it.
             Doing::Nothing if over && !cx.has_active_drag() => {
-                self.point_at_link(e.modifiers.platform, cx);
+                self.point_at_link(e.modifiers, cx);
                 if self.tracks_mouse() && !e.modifiers.shift {
                     self.report(MouseAction::Move, None, e.modifiers, cx);
                 }
@@ -182,13 +270,33 @@ impl TerminalView {
             Doing::Selecting if e.button == MouseButton::Left => {
                 self.pointer.autoscroll = None;
                 self.act(cx, |s| s.select(Select::Release, x, y).map(drop));
+                if cx.global::<Settings>().config.mouse.copy_on_select {
+                    self.copy_selected(cx);
+                }
             }
+            Doing::Scrolling(_) if e.button == MouseButton::Left => cx.notify(),
             Doing::Reporting(b) if button(e.button) == Some(b) => {
                 self.report(MouseAction::Release, Some(b), e.modifiers, cx);
             }
             _ => return,
         }
         self.pointer.doing = Doing::Nothing;
+    }
+
+    fn copy_selected(&self, cx: &mut Context<Self>) {
+        // A click alone selects nothing, and then the clipboard stays.
+        let Some(Ok(Some(text))) = self.screen.as_ref().map(Screen::selected_text) else { return };
+        #[cfg(target_os = "linux")]
+        cx.write_to_primary(ClipboardItem::new_string(text.clone()));
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+
+    /// Scrolls to where the top of the scrollbar's handle is now.
+    fn drag_bar(&mut self, top: Pixels, cx: &mut Context<Self>) {
+        let place = self.screen.as_ref().and_then(Screen::term).and_then(|t| t.place().ok());
+        let Some((bar, place)) = self.bar.zip(place) else { return };
+        let lines = bar.above(top, place) as isize - place.above as isize;
+        self.act(cx, |s| s.scroll(Scroll::Lines(lines)));
     }
 
     /// Goes on selecting while the mouse is held past the edge, where it may not move at all.
@@ -210,7 +318,8 @@ impl TerminalView {
     fn wheel(&mut self, e: &ScrollEvent, origin: Point<Pixels>, cx: &mut Context<Self>) {
         let (x, y) = self.move_to(e.position, origin);
         let height = self.fonts.cell.height;
-        self.pointer.wheel += e.delta.pixel_delta(height).y / height;
+        let factor = cx.global::<Settings>().config.mouse.scroll;
+        self.pointer.wheel += e.delta.pixel_delta(height).y / height * factor;
         let lines = self.pointer.wheel.trunc();
         self.pointer.wheel -= lines;
         if lines != 0. {
@@ -218,13 +327,38 @@ impl TerminalView {
         }
     }
 
-    /// Shows a hand over a link while Cmd is held.
-    pub fn point_at_link(&mut self, cmd: bool, cx: &mut Context<Self>) {
+    /// Shows a hand over a link while the key is held that opens it.
+    pub fn point_at_link(&mut self, held: gpui::Modifiers, cx: &mut Context<Self>) {
         let (x, y) = self.pointer.at;
-        let over = cmd && self.screen.as_ref().is_some_and(|s| matches!(s.link_at(x, y), Ok(Some(_))));
+        let held = opens_links(held, cx.global::<Settings>().config.mouse.link_key);
+        let over = held && self.screen.as_ref().is_some_and(|s| matches!(s.link_at(x, y), Ok(Some(_))));
         if over != self.pointer.over_link {
             self.pointer.over_link = over;
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `super::*`: GPUI has a `test` attribute of its own.
+    use super::{Bar, Bounds, HANDLE, Place, Scrollbar, point, px, size};
+
+    #[test]
+    fn the_scrollbar_shows_where_the_view_is() {
+        let pane = Bounds::new(point(px(10.), px(20.)), size(px(300.), px(400.)));
+        let at = |above| Place { total: 200, above, shown: 50 };
+        assert_eq!(Bar::new(at(150), Scrollbar::Auto, pane), None);
+        assert_eq!(Bar::new(at(0), Scrollbar::Never, pane), None);
+        assert_eq!(Bar::new(Place { total: 50, above: 0, shown: 50 }, Scrollbar::Always, pane), None);
+        let end = Bar::new(at(150), Scrollbar::Always, pane).unwrap();
+        assert_eq!((end.thumb.bottom(), end.thumb.size.height), (px(420.), px(100.)));
+        for above in [0, 1, 75, 149] {
+            let bar = Bar::new(at(above), Scrollbar::Auto, pane).unwrap();
+            assert_eq!(bar.above(bar.thumb.top(), at(above)), above);
+        }
+        assert_eq!((end.above(px(-50.), at(3)), end.above(px(9999.), at(3))), (0, 150));
+        let long = Bar::new(Place { total: 1_000_000, above: 0, shown: 50 }, Scrollbar::Auto, pane).unwrap();
+        assert_eq!(long.thumb.size.height, HANDLE);
     }
 }

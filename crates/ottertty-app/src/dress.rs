@@ -154,6 +154,9 @@ pub(crate) struct Dress {
     /// How solid it paints its background. None leaves that to the window, as painting it
     /// twice would stack the transparency on itself.
     pub backed: Option<f32>,
+    /// Behind selected text, and the text itself, if the settings say so.
+    pub selection: Option<Hsla>,
+    pub selection_text: Option<Hsla>,
 }
 
 impl Dress {
@@ -192,7 +195,14 @@ pub(crate) struct Worn {
 
 impl WindowView {
     /// `alone`: no other pane is next to it.
-    pub(crate) fn worn(&self, pane: &PaneInfo, tab: &TabInfo, floating: bool, alone: bool, cx: &App) -> Worn {
+    pub(crate) fn worn(
+        &self,
+        pane: &PaneInfo,
+        tab: &TabInfo,
+        (floating, alone): (bool, bool),
+        colors: &Colors,
+        cx: &App,
+    ) -> Worn {
         let config = &cx.global::<Settings>().config;
         let (look, window) = (&config.ui.panes, &config.window);
         let focused = pane.id == tab.active_pane;
@@ -246,6 +256,8 @@ impl WindowView {
                 padding: change.padding.unwrap_or(window.padding),
                 radius: (if title.is_some() { 0. } else { inner }, inner),
                 backed: (own || window.opacity >= 1.).then_some(window.opacity),
+                selection: config.ui.colors.selection.as_ref().map(|t| colors.tint(t)),
+                selection_text: config.ui.colors.selection_text.as_ref().map(|t| colors.tint(t)),
             },
             border,
             ruled,

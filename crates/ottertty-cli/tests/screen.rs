@@ -18,7 +18,7 @@ fn look(cols: u16, rows: u16) -> Look {
     let grey = |v| Rgb { r: v, g: v, b: v };
     let palette = std::array::from_fn(|i| grey(i as u8 * 10));
     let appearance = Appearance { foreground: grey(200), background: grey(20), cursor: grey(255), palette, dark: true };
-    Look { appearance, cols, rows, cell_width: 8, cell_height: 17, cursor: CursorLook::default() }
+    Look { appearance, cols, rows, cell_width: 8, cell_height: 17, cursor: CursorLook::default(), contrast: 1. }
 }
 
 fn pane(e: &Env, session: &str) -> String {

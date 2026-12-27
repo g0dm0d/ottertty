@@ -1,6 +1,4 @@
-use crate::{
-    Appearance, CursorShape, KeyPress, Result, Rgb, SCROLLBACK, find::Find, frame::Render, pictures, pointer::Pointer,
-};
+use crate::{Appearance, CursorShape, KeyPress, Result, Rgb, find::Find, frame::Render, pictures, pointer::Pointer};
 use libghostty_vt::{
     Terminal,
     color::{Palette, PaletteIndex, Rgb as Color},
@@ -38,6 +36,21 @@ pub enum Scroll {
     Lines(isize),
     /// The previous (`-`) or next (`+`) prompt, as the shell marks them.
     Prompt(isize),
+}
+
+/// The rows there are, those above the view, and those in it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    pub total: u64,
+    pub above: u64,
+    pub shown: u64,
+}
+
+impl Place {
+    /// Whether the view shows the newest rows.
+    pub fn is_at_end(&self) -> bool {
+        self.above + self.shown >= self.total
+    }
 }
 
 /// The cell size in pixels assumed until the window reports its own.
@@ -253,7 +266,7 @@ impl Term {
     }
 
     fn reference(mut t: Terminal<'static>) -> Result<Self> {
-        t.set_scrollback_max_bytes(Some(SCROLLBACK))?;
+        t.set_scrollback_max_bytes(Some(crate::scrollback()))?;
         // Lets a snapshot be taken in the middle of an escape sequence.
         t.set_continuation_max_bytes(1 << 20)?;
         // Joined emoji families are one character, also after a full reset.
@@ -453,6 +466,21 @@ impl Term {
         });
         self.inner.set_default_cursor_style(style)?.enable_default_cursor_blink(blink)?;
         Ok(())
+    }
+
+    /// Text gets at least this contrast to what is behind it, as WCAG counts it. 1 leaves the
+    /// colors alone.
+    pub fn set_contrast(&mut self, least: f32) {
+        if self.render.contrast != least {
+            self.render.contrast = least;
+            self.render.stale.set(true);
+        }
+    }
+
+    /// Where the view is in the history. This may be slow while the view is between the ends.
+    pub fn place(&self) -> Result<Place> {
+        let s = self.inner.scrollbar()?;
+        Ok(Place { total: s.total, above: s.offset, shown: s.len })
     }
 
     pub fn snapshot(&mut self) -> Result<Vec<u8>> {

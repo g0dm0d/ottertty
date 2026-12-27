@@ -24,9 +24,22 @@ fn is_icon(c: char) -> bool {
     matches!(c, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}' | '\u{23fb}'..='\u{23fe}' | '\u{2b58}')
 }
 
+/// The fonts for each kind of text, and how they draw it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Faces {
+    pub regular: SharedString,
+    /// None is the regular one, made bold or slanted.
+    pub bold: Option<SharedString>,
+    pub italic: Option<SharedString>,
+    pub bold_italic: Option<SharedString>,
+    pub features: FontFeatures,
+    /// Signs next to each other may become one.
+    pub ligatures: bool,
+}
+
 /// A font at one size, and the size of a cell in it.
 pub struct Fonts {
-    family: SharedString,
+    faces: Faces,
     pub size: Pixels,
     /// The space between lines, as a factor of the font size.
     line_height: f32,
@@ -39,11 +52,22 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    pub fn new(family: SharedString, size: Pixels, line_height: f32, window: &Window) -> Self {
-        let text = window.text_system();
+    pub fn new(faces: Faces, size: Pixels, line_height: f32, window: &Window) -> Self {
+        let scale = window.scale_factor();
+        let (cell, baseline) = Self::measure(window.text_system(), &faces.regular, size, line_height, scale);
+        Fonts { faces, size, line_height, cell, scale, baseline, glyphs: HashMap::new() }
+    }
+
+    /// The size of a cell, and where its baseline is.
+    pub fn measure(
+        text: &TextSystem,
+        family: &SharedString,
+        size: Pixels,
+        line_height: f32,
+        scale: f32,
+    ) -> (Size<Pixels>, Pixels) {
         let id = text.resolve_font(&font(family.clone()));
         // Whole device pixels, so that neighboring backgrounds touch and columns look alike.
-        let scale = window.scale_factor();
         let snap = |v: Pixels, round: fn(f32) -> f32| px(round(f32::from(v) * scale).max(1.) / scale);
         let width = text.advance(id, size, 'm').map_or(size * 0.6, |s| s.width);
         let (ascent, descent) = (snap(text.ascent(id, size), f32::ceil), snap(text.descent(id, size).abs(), f32::ceil));
@@ -54,20 +78,27 @@ impl Fonts {
         let tall = ((device(ascent) + device(descent)) * line_height).round().max(1.);
         let above = ((tall - device(ascent) - device(descent)) / 2.).round();
         let cell = gpui::size(snap(width, f32::round), px(tall / scale));
-        let baseline = px((device(ascent) + above) / scale);
-        Fonts { family, size, line_height, cell, scale, baseline, glyphs: HashMap::new() }
+        (cell, px((device(ascent) + above) / scale))
     }
 
     /// Whether these fonts still are the right ones.
-    pub fn fit(&self, family: &SharedString, size: Pixels, line_height: f32, scale: f32) -> bool {
-        self.family == *family && self.size == size && self.line_height == line_height && self.scale == scale
+    pub fn fit(&self, faces: &Faces, size: Pixels, line_height: f32, scale: f32) -> bool {
+        self.faces == *faces && self.size == size && self.line_height == line_height && self.scale == scale
     }
 
     fn font(&self, bold: bool, italic: bool) -> Font {
+        let f = &self.faces;
+        let own = match (bold, italic) {
+            (false, false) => &None,
+            (true, false) => &f.bold,
+            (false, true) => &f.italic,
+            (true, true) => &f.bold_italic,
+        };
         Font {
             weight: if bold { FontWeight::BOLD } else { FontWeight::NORMAL },
             style: if italic { FontStyle::Italic } else { FontStyle::Normal },
-            ..font(self.family.clone())
+            features: f.features.clone(),
+            ..font(own.as_ref().unwrap_or(&f.regular).clone())
         }
     }
 
@@ -154,17 +185,17 @@ impl Fonts {
         if let Text::Char(c) = cell.text {
             let cells = if free { cell.width + 1 } else { cell.width };
             if let Some((line, size)) = self.icon(c, self.cell.width * f32::from(cells), window) {
-                return self.place(&line, size, self.cell.width * x as f32, color(cell.fg), &mut out.glyphs);
+                return self.place(&line, size, x, self.cell.width * x as f32, color(cell.fg), &mut out.glyphs);
             }
         }
         self.cell_glyphs(x, cell, window, &mut out.glyphs);
     }
 
-    fn place(&self, line: &ShapedLine, size: Pixels, left: Pixels, color: Hsla, out: &mut Vec<Glyph>) {
+    fn place(&self, line: &ShapedLine, size: Pixels, x: usize, left: Pixels, color: Hsla, out: &mut Vec<Glyph>) {
         for run in &line.runs {
             for g in run.glyphs.iter() {
                 let at = point(left + g.position.x, self.baseline + g.position.y);
-                out.push(Glyph { at, font: run.font_id, id: g.id, size, emoji: g.is_emoji, color });
+                out.push(Glyph { x, at, font: run.font_id, id: g.id, size, emoji: g.is_emoji, color });
             }
         }
     }
@@ -181,6 +212,7 @@ impl Fonts {
                     && let Some((font, id)) = self.glyph(*c, cell.bold, cell.italic, window)
                 {
                     return out.push(Glyph {
+                        x,
                         at: point(left, self.baseline),
                         font,
                         id,
@@ -196,12 +228,56 @@ impl Fonts {
         let line = self.shape(text, cell.bold, cell.italic, window);
         let room = self.cell.width * f32::from(cell.width) - line.width;
         let left = left + (room / 2.).max(px(0.));
-        self.place(&line, self.size, left, color, out);
+        self.place(&line, self.size, x, left, color, out);
     }
+
+    /// Draws cells with signs as one text, so that the font can join them. Returns false if that
+    /// doesn't fit the cells.
+    fn joined(&self, x: usize, cells: &[Cell], window: &Window, out: &mut Vec<Glyph>) -> bool {
+        let text: String = cells.iter().filter_map(sign).collect();
+        let line = self.shape(&text, cells[0].bold, cells[0].italic, window);
+        // The cells are whole device pixels wide, and the font's characters aren't.
+        let stretch = self.cell.width * cells.len() as f32 / line.width.max(px(0.1));
+        if !(0.8..1.25).contains(&stretch) || line.runs.iter().any(|r| r.glyphs.iter().any(|g| g.is_emoji)) {
+            return false;
+        }
+        for run in &line.runs {
+            for g in run.glyphs.iter() {
+                let left = g.position.x * stretch;
+                out.push(Glyph {
+                    x: x + ((left / self.cell.width + 0.1).max(0.) as usize).min(cells.len() - 1),
+                    at: point(self.cell.width * x as f32 + left, self.baseline + g.position.y),
+                    font: run.font_id,
+                    id: g.id,
+                    size: self.size,
+                    emoji: false,
+                    color: color(cells[0].fg),
+                });
+            }
+        }
+        true
+    }
+}
+
+/// The sign in a cell, if it is one that fonts join with others, as in -> or !=.
+fn sign(cell: &Cell) -> Option<char> {
+    match cell.text {
+        Text::Char(c) if c.is_ascii_punctuation() && cell.width == 1 => Some(c),
+        _ => None,
+    }
+}
+
+/// How many cells from the first one on have signs that look alike.
+fn signs(cells: &[Cell]) -> usize {
+    let Some(first) = cells.first() else { return 0 };
+    let alike = |c: &&Cell| sign(c).is_some() && (c.fg, c.bold, c.italic) == (first.fg, first.bold, first.italic);
+    cells.iter().take_while(alike).count()
 }
 
 #[derive(Clone)]
 struct Glyph {
+    /// The column it belongs to.
+    x: usize,
     at: Point<Pixels>,
     font: FontId,
     id: GlyphId,
@@ -248,7 +324,16 @@ struct Outline {
 impl Painted {
     fn new(row: &Row, fonts: &mut Fonts, window: &Window) -> Self {
         let mut out = Painted { version: row.version, selection: row.selection, ..Painted::default() };
+        let mut done = 0;
         for (x, cell) in row.cells.iter().enumerate() {
+            if x < done {
+                continue;
+            }
+            let count = if fonts.faces.ligatures { signs(&row.cells[x..]) } else { 0 };
+            if count > 1 && fonts.joined(x, &row.cells[x..x + count], window, &mut out.glyphs) {
+                done = x + count;
+                continue;
+            }
             let free = row.cells.get(x + 1).is_some_and(|c| matches!(c.text, Text::Blank | Text::Char(' ')));
             fonts.cell_text(x, cell, free, window, &mut out);
         }
@@ -308,13 +393,19 @@ impl Painted {
         window.paint_quad(fill(Bounds::new(at, size), color));
     }
 
-    pub fn paint_text(&self, origin: Point<Pixels>, fonts: &Fonts, window: &mut Window) {
+    /// `selected` is the color of selected text, if it has one of its own.
+    pub fn paint_text(&self, origin: Point<Pixels>, fonts: &Fonts, selected: Option<Hsla>, window: &mut Window) {
+        let selected = selected.zip(self.selection);
         for g in &self.glyphs {
+            let color = match selected {
+                Some((color, (from, to))) if (usize::from(from)..=usize::from(to)).contains(&g.x) => color,
+                _ => g.color,
+            };
             // A glyph that can't be drawn leaves a gap. The rest of the screen matters more.
             let _ = if g.emoji {
                 window.paint_emoji(origin + g.at, g.font, g.id, g.size)
             } else {
-                window.paint_glyph(origin + g.at, g.font, g.id, g.size, g.color)
+                window.paint_glyph(origin + g.at, g.font, g.id, g.size, color)
             };
         }
         for (bounds, color) in &self.rects {
@@ -417,7 +508,7 @@ pub fn grid(room: Size<Pixels>, cell: Size<Pixels>) -> (u16, u16) {
 #[cfg(test)]
 mod tests {
     // Not `super::*`: GPUI has a `test` attribute of its own.
-    use super::{Cell, Rgb, grid, px, runs, size};
+    use super::{Cell, Rgb, Text, grid, px, runs, signs, size};
 
     #[test]
     fn neighbors_of_one_color_are_merged() {
@@ -426,6 +517,15 @@ mod tests {
             [None, Some(a), Some(a), Some(b), None, Some(b)].map(|bg| Cell { bg, ..Cell::default() }).into();
         assert_eq!(runs(&cells, |c| c.bg), [(1, 3, a), (3, 4, b), (5, 6, b)]);
         assert_eq!(runs(&[], |c| c.bg), []);
+    }
+
+    #[test]
+    fn signs_of_one_color_are_joined() {
+        let text = |s: &str| s.chars().map(|c| Cell { text: Text::Char(c), width: 1, ..Cell::default() }).collect();
+        let mut cells: Vec<Cell> = text("->a");
+        assert_eq!((signs(&cells), signs(&cells[1..]), signs(&cells[2..]), signs(&[])), (2, 1, 0, 0));
+        cells[1].bold = true;
+        assert_eq!(signs(&cells), 1);
     }
 
     #[test]

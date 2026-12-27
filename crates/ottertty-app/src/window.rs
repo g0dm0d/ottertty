@@ -54,7 +54,7 @@ const SHELLS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "
 const GREETING: &str = if cfg!(target_os = "macos") {
     "Welcome to ottertty. Cmd+P finds every command, Cmd+T opens a tab, Cmd+D splits."
 } else {
-    "Welcome to ottertty. Ctrl+Shift+P finds every command, Ctrl+Shift+T opens a tab, Ctrl+Shift+D splits."
+    "Welcome to ottertty. Ctrl+Shift+P finds every command, Ctrl+T opens a tab, Ctrl+Shift+D splits."
 };
 
 pub struct WindowView {
@@ -601,7 +601,8 @@ impl WindowView {
         }
         self.ask("New Agent", String::new(), Some(vec![]), None, window, cx);
         let asked = self.palette.as_ref().map(|(p, _)| p.entity_id());
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+        let own = cx.global::<Settings>().config.restore.shell.as_deref().and_then(ottertty_server::find_shell);
+        let shell = own.or_else(|| std::env::var("SHELL").ok()).unwrap_or_else(|| "/bin/sh".into());
         let lookup = cx.background_executor().spawn(async move {
             let found = agents::installed(&shell, want.clone());
             (want, found)
@@ -835,7 +836,12 @@ impl WindowView {
             self.views.entry(p.id.clone()).or_insert_with(|| {
                 let here = self.here.clone();
                 let view = cx.new(|cx| TerminalView::new(here, p.id.clone(), window, cx));
-                cx.subscribe(&view, |this, _, wish: &Wish, cx| match wish {
+                let id = p.id.clone();
+                cx.subscribe_in(&view, window, move |this, _, wish: &Wish, window, cx| match wish {
+                    // The search bar of a pane has the focus as a part of it.
+                    Wish::Focus if this.palette.is_some() || this.workspace.as_ref().is_none_or(|w| w.pane() == id) => {
+                    }
+                    Wish::Focus => this.focus(&id, window, cx),
                     Wish::Follow(url) => this.follow_link(url, cx),
                     Wish::Say(text) => this.say(text.clone(), cx),
                 })
@@ -1880,7 +1886,7 @@ impl WindowView {
             let Some(view) = self.views.get(id) else { continue };
             let Some(info) = tab.panes.iter().find(|p| p.id == *id) else { continue };
             let handle = handles.then(|| Self::handle(id, tab_name_of(info), group(id), colors));
-            let worn = self.worn(info, tab, false, arrangement.panes.len() == 1, cx);
+            let worn = self.worn(info, tab, (false, arrangement.panes.len() == 1), colors, cx);
             let under = worn.dress.theme.as_ref().map_or(colors.bg, |t| crate::rows::color(t.background));
             let (over, on, area) = (id.clone(), id.clone(), *r);
             let carried = cx.listener(move |this, e: &DragMoveEvent<DraggedPane>, _, cx| {
@@ -2140,7 +2146,7 @@ impl Render for WindowView {
             Position::Hidden => {}
         }
         // Without tabs at the top there is still a place to take the window by.
-        let own = self.own_titlebar && !window.is_fullscreen();
+        let own = self.has_lights(window);
         let bare = (own && around.top.is_zero()).then(|| {
             around.top = TITLEBAR;
             self.grip().absolute().top_0().left(left).right(right).h(TITLEBAR).bg(colors.bg)
@@ -2359,6 +2365,7 @@ impl Render for WindowView {
             .children(palette)
             .children(message)
             .children(problems)
+            .children(self.edges(window))
     }
 }
 

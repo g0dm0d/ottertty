@@ -887,6 +887,13 @@ pub struct RestoreSettings {
     /// Whether new shells tell ottertty about their prompts and commands.
     #[serde(default = "yes")]
     pub shell_integration: bool,
+    /// The shell of new panes: a path, or a name to look up in PATH. None is the user's own.
+    // Left out if unset, so that older servers understand the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shell: Option<String>,
+    /// How much history new panes keep, in MB. None is the usual amount.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrollback: Option<u32>,
 }
 
 fn yes() -> bool {
@@ -903,7 +910,14 @@ fn agents() -> Vec<Vec<TrustWord>> {
 
 impl Default for RestoreSettings {
     fn default() -> Self {
-        RestoreSettings { trust: agents(), resume: true, save_history: true, shell_integration: true }
+        RestoreSettings {
+            trust: agents(),
+            resume: true,
+            save_history: true,
+            shell_integration: true,
+            shell: None,
+            scrollback: None,
+        }
     }
 }
 

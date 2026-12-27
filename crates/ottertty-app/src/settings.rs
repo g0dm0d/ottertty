@@ -1,5 +1,5 @@
 //! What all panes share: the settings file and what the user changed since.
-use crate::menu;
+use crate::{menu, rows::Faces};
 use gpui::*;
 use ottertty_client::{
     Address, Client,
@@ -8,6 +8,7 @@ use ottertty_client::{
 };
 use ottertty_proto::api::{Call, Empty, RestoreSettings};
 use ottertty_vt::Appearance;
+use std::sync::Arc;
 
 const FONT: &str = if cfg!(target_os = "macos") { "Menlo" } else { "DejaVu Sans Mono" };
 
@@ -35,6 +36,21 @@ impl Settings {
     pub fn family(&self) -> SharedString {
         self.font.as_ref().or(self.config.font_family.as_ref()).map_or(FONT.into(), SharedString::from)
     }
+
+    /// The fonts of the terminals.
+    pub fn faces(&self) -> Faces {
+        // Those from the file belong to the font in the file.
+        let own = |name: &Option<String>| name.clone().filter(|_| self.font.is_none()).map(SharedString::from);
+        let styles = &self.config.styles;
+        Faces {
+            regular: self.family(),
+            bold: own(&styles.bold),
+            italic: own(&styles.italic),
+            bold_italic: own(&styles.bold_italic),
+            features: FontFeatures(Arc::new(self.config.features.clone())),
+            ligatures: self.config.ligatures,
+        }
+    }
 }
 
 /// Reads the file, for the first time or again, and returns what is wrong with it.
@@ -51,6 +67,15 @@ pub fn load(cx: &mut App) -> Vec<String> {
     // An unknown font would silently become one that isn't made for terminals.
     if let Some(family) = config.font_family.take_if(|f| !cx.text_system().all_font_names().contains(f)) {
         problems.push(format!("there is no font \"{family}\""));
+    }
+    let styles = &mut config.styles;
+    for style in [&mut styles.bold, &mut styles.italic, &mut styles.bold_italic] {
+        if let Some(family) = style.take_if(|f| !cx.text_system().all_font_names().contains(f)) {
+            problems.push(format!("there is no font \"{family}\""));
+        }
+    }
+    if let Some(shell) = config.restore.shell.as_ref().filter(|s| ottertty_server::find_shell(s).is_none()) {
+        problems.push(format!("there is no shell \"{shell}\""));
     }
     if let UiFamily::Named(family) = &config.ui.font.family
         && !cx.text_system().all_font_names().contains(family)
@@ -132,8 +157,21 @@ pub fn wear(look: Option<String>, cx: &mut App) {
     cx.refresh_windows();
 }
 
+/// Starts the server here if needed and tells it the settings, before it makes its first pane.
+pub fn prepare(server: &Address) {
+    let loaded = config::load(Names { commands: &menu::names(), is_key: menu::is_key });
+    // Whoever opens a session next reports a server that doesn't start.
+    if !loaded.failed && Client::connect_or_start(server).is_ok() {
+        tell(server, loaded.config.restore);
+    }
+}
+
 /// A server has to know this without a window: it restores things before one is there.
-pub fn tell(server: &Address, restore: RestoreSettings) {
+pub fn tell(server: &Address, mut restore: RestoreSettings) {
+    if server.host().is_some() {
+        // Another computer has its own programs.
+        restore.shell = None;
+    }
     let told = Client::connect(server).and_then(|mut c| c.call::<Empty>(Call::ServerSetRestore(restore)));
     if let Err(e) = told {
         tracing::warn!("can't tell the server what to restore: {e:#}");

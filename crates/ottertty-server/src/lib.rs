@@ -40,7 +40,7 @@ use tokio::{
     task::JoinSet,
 };
 
-pub use shell::{SCRIPTS_ENV, in_shell, login_shell, quote, typed_line};
+pub use shell::{SCRIPTS_ENV, find_shell, in_shell, login_shell, quote, typed_line};
 pub use trust::is_uuid;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

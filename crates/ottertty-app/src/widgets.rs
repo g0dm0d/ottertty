@@ -260,10 +260,44 @@ impl WindowView {
         )
     }
 
+    /// Whether the system's buttons lie over the window. Only macOS puts them there.
+    pub(crate) fn has_lights(&self, window: &Window) -> bool {
+        cfg!(target_os = "macos") && self.own_titlebar && !window.is_fullscreen()
+    }
+
+    /// What to resize the window by, on a desktop that leaves that to it.
+    pub(crate) fn edges(&self, window: &Window) -> Vec<Div> {
+        let Decorations::Client { tiling } = window.window_decorations() else { return vec![] };
+        if window.is_fullscreen() || window.is_maximized() {
+            return vec![];
+        }
+        let (wide, corner) = (px(4.), px(10.));
+        let side = |d: Div, cursor: CursorStyle, edge: ResizeEdge| {
+            d.absolute().occlude().cursor(cursor).on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
+                window.start_window_resize(edge);
+            })
+        };
+        let (across, along) = (CursorStyle::ResizeUpDown, CursorStyle::ResizeLeftRight);
+        let (falling, rising) = (CursorStyle::ResizeUpLeftDownRight, CursorStyle::ResizeUpRightDownLeft);
+        let square = || div().size(corner);
+        let all = [
+            (tiling.top, side(div().top_0().left_0().right_0().h(wide), across, ResizeEdge::Top)),
+            (tiling.bottom, side(div().bottom_0().left_0().right_0().h(wide), across, ResizeEdge::Bottom)),
+            (tiling.left, side(div().left_0().top_0().bottom_0().w(wide), along, ResizeEdge::Left)),
+            (tiling.right, side(div().right_0().top_0().bottom_0().w(wide), along, ResizeEdge::Right)),
+            (tiling.top || tiling.left, side(square().top_0().left_0(), falling, ResizeEdge::TopLeft)),
+            (tiling.top || tiling.right, side(square().top_0().right_0(), rising, ResizeEdge::TopRight)),
+            (tiling.bottom || tiling.left, side(square().bottom_0().left_0(), rising, ResizeEdge::BottomLeft)),
+            (tiling.bottom || tiling.right, side(square().bottom_0().right_0(), falling, ResizeEdge::BottomRight)),
+        ];
+        all.into_iter().filter(|(held, _)| !held).map(|(_, d)| d).collect()
+    }
+
     /// The room at the start of the tabs for the system's buttons.
     pub(crate) fn lights(&self, tabs: &Tabs, window: &Window, cx: &App) -> Option<Div> {
         let sidebar = self.sidebar && cx.global::<Settings>().config.ui.sidebar.side == Edge::Left;
-        let there = self.own_titlebar && !sidebar && tabs.position != Position::Bottom && !window.is_fullscreen();
+        let there = !sidebar && tabs.position != Position::Bottom && self.has_lights(window);
         there.then(|| self.grip().w(LIGHTS).h_full().flex_shrink_0())
     }
 
@@ -272,7 +306,6 @@ impl WindowView {
         let y = ((bar - px(14.)) / 2.).max(px(0.));
         if self.widgets.lights != Some(y) {
             self.widgets.lights = Some(y);
-            // Elsewhere there are none: own_titlebar is only on macOS.
             #[cfg(target_os = "macos")]
             window.set_traffic_light_position(point(px(12.), y));
             #[cfg(not(target_os = "macos"))]

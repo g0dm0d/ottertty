@@ -106,6 +106,10 @@ pub struct UiColors {
     pub accent: Option<Tint>,
     /// Under the mouse. None changes nothing there.
     pub hover: Option<Tint>,
+    /// Behind selected text in the panes. None is a bit of the text's color.
+    pub selection: Option<Tint>,
+    /// Selected text itself. None leaves its color.
+    pub selection_text: Option<Tint>,
     pub error: Tint,
     pub done: Tint,
     pub blocked: Tint,
@@ -229,6 +233,8 @@ impl Default for Ui {
                 border: Bg.mix(Fg, 0.25),
                 accent: None,
                 hover: None,
+                selection: None,
+                selection_text: None,
                 error: Tint::Palette(1),
                 done: Tint::Palette(2),
                 blocked: Tint::Palette(3),
