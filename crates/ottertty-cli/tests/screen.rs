@@ -227,6 +227,25 @@ fn a_screen_reports_the_mouse_and_focus_and_passes_the_clipboard_on() {
 }
 
 #[test]
+fn the_mouse_selects_what_is_under_it_after_the_font_size_changed() {
+    use ottertty_vt::Select;
+    let e = Env::new("scr-zoom");
+    e.script("p", "printf 'row0\\r\\nrow1\\r\\nrow2\\r\\nrow3\\r\\nrow4\\r\\nrow5'; sleep 100");
+    let mut s = open(&e, "p", look(80, 24));
+    pump_until(&mut s, "the rows", |s| shows(s, "row5"));
+    for (cols, rows, cell_width, cell_height) in [(40, 12, 16, 34), (80, 24, 8, 17)] {
+        s.set_look(Look { cell_width, cell_height, ..look(cols, rows) });
+        pump_until(&mut s, "the new size", |s| s.term().unwrap().size().unwrap() == (cols, rows));
+        // The middle of the row, from the first cell to the fourth.
+        let (y, end) = (f64::from(cell_height) * 2.5, f64::from(cell_width) * 4. - 1.);
+        s.select(Select::Press { time: Duration::ZERO }, 1., y).unwrap();
+        s.select(Select::Drag { rectangle: false }, end, y).unwrap();
+        s.select(Select::Release, end, y).unwrap();
+        assert_eq!(s.selected_text().unwrap().as_deref(), Some("row2"), "cells of {cell_width}x{cell_height}");
+    }
+}
+
+#[test]
 fn a_search_survives_a_new_copy() {
     let e = Env::new("scr-find");
     e.script("x", "seq 1 5000; echo needle; seq 1 200; read go; yes filler | head -c 40000000; echo END; sleep 100");

@@ -248,6 +248,8 @@ impl Screen {
             let _ = term.set_appearance(&look.appearance);
             let _ = term.set_default_cursor(look.cursor.shape, look.cursor.blink);
             term.set_contrast(look.contrast);
+            // The window draws with the new cells already, and the mouse has to find them.
+            term.set_cell_size(look.cell_width, look.cell_height);
         }
         self.look = look;
     }
