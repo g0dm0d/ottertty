@@ -6,7 +6,7 @@ use crate::{
     menu::*,
     pictures::Pictures,
     pointer::{Bar, Pointer, modifiers},
-    rows::{Fonts, Painted, RowCache, color, grid},
+    rows::{Fonts, Painted, RowCache, color, grid, underline},
     settings::{self, Settings},
     stats::Stats,
     window::waker,
@@ -36,20 +36,30 @@ const RESIZE: Duration = Duration::from_millis(50);
 pub enum Wish {
     /// A link was clicked.
     Follow(String),
+    /// The name of a file was clicked.
+    Edit(FileAt),
     /// Something to tell the user.
     Say(String),
     /// The mouse went over the pane, and that is how the user moves the focus.
     Focus,
 }
 
+/// A file on the pane's computer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FileAt {
+    pub path: String,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+}
+
 impl EventEmitter<Wish> for TerminalView {}
 
 pub struct TerminalView {
     /// Where the pane is.
-    server: Address,
+    pub(crate) server: Address,
     /// Files that the mouse holds over the pane.
     pub dragged: Option<Vec<PathBuf>>,
-    pane: String,
+    pub(crate) pane: String,
     /// Open once the size of the pane is known.
     pub(crate) screen: Option<Screen>,
     pub(crate) look: Look,
@@ -500,6 +510,15 @@ impl TerminalView {
         }
     }
 
+    /// What is under the mouse may have moved, and a window that isn't in front hears of no keys.
+    fn follow_mouse(&mut self, window: &Window, cx: &mut Context<Self>) {
+        // The one that is captured never is.
+        if !window.is_window_active() && !cfg!(feature = "shot") {
+            self.pointer.let_go();
+        }
+        self.find_link(cx);
+    }
+
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let (pad, corners) = (self.dress.pad(), self.dress.corners());
         let backed = self.dress.backed;
@@ -571,6 +590,10 @@ impl TerminalView {
         for (y, row) in self.rows.rows.iter().enumerate() {
             row.paint_text(row_at(y), fonts, selected_text, window);
         }
+        for m in self.pointer.link_marks() {
+            let blue = self.look.appearance.palette[4];
+            underline(row_at(usize::from(m.row)), m.from, m.to, blue, fonts, window);
+        }
         self.pictures.paint(PictureLayer::AboveText, origin, cell, window);
         if let Some(bar) = &self.bar {
             let strong = if self.pointer.is_scrolling() { 0.6 } else { 0.35 };
@@ -639,7 +662,10 @@ impl Render for TerminalView {
         let (before, view, focus) = (cx.entity(), cx.entity(), self.focus.clone());
         let terminal = canvas(
             move |bounds, window, cx| {
-                before.update(cx, |this, cx| this.layout(bounds, window, cx));
+                before.update(cx, |this, cx| {
+                    this.layout(bounds, window, cx);
+                    this.follow_mouse(window, cx);
+                });
                 window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
             move |bounds, hitbox, window, cx| {
@@ -686,9 +712,6 @@ impl Render for TerminalView {
             }))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
-            .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
-                this.point_at_link(e.modifiers, cx);
-            }))
             .child(terminal.size_full())
             .children(self.finder_bar(cx))
     }

@@ -8,7 +8,9 @@ use ottertty_proto::{
     api::{AppearanceParams, Call, Color, Empty, PaneParams, ResizeParams, StreamInfo, Target},
     frame::{Frame as WireFrame, FrameKind, Size, decode_size},
 };
-use ottertty_vt::{Appearance, Found, Frame, KeyPress, Mark, Modifiers, Mouse, Rgb, Scroll, Select, Term};
+use ottertty_vt::{
+    Appearance, Found, Frame, KeyPress, Link, LinkTo, Mark, Modifiers, Mouse, Rgb, Scroll, Select, Term,
+};
 use serde_json::Value;
 use std::{
     net::Shutdown,
@@ -339,10 +341,13 @@ impl Screen {
         })
     }
 
-    /// The link at a position, if it is of a kind that is safe to open.
-    pub fn link_at(&self, x: f64, y: f64) -> Result<Option<String>> {
-        let Some(term) = &self.term else { return Ok(None) };
-        Ok(term.link_at(x, y)?.filter(|url| is_openable(url)))
+    /// The links that may be meant at a position, the most likely first, without addresses of a
+    /// kind that isn't safe to open.
+    pub fn links_at(&self, x: f64, y: f64) -> Result<Vec<Link>> {
+        let Some(term) = &self.term else { return Ok(vec![]) };
+        let mut links = term.links_at(x, y)?;
+        links.retain(|l| !matches!(&l.to, LinkTo::Url(url) if !is_openable(url)));
+        Ok(links)
     }
 
     /// Searches the screen and its history for `text`; see [`Term::find`]. Empty ends it.

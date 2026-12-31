@@ -425,6 +425,12 @@ impl Painted {
     }
 }
 
+/// Underlines a part of a row, as a link under the mouse is.
+pub fn underline(origin: Point<Pixels>, from: u16, to: u16, color: Rgb, fonts: &Fonts, window: &mut Window) {
+    let line = Line { from: from.into(), to: usize::from(to) + 1, color, kind: LineKind::Under(Underline::Single) };
+    line.paint(origin, fonts, window);
+}
+
 impl Line {
     fn paint(&self, origin: Point<Pixels>, fonts: &Fonts, window: &mut Window) {
         let thickness = window.pixel_snap((fonts.size / 13.).max(px(1.)));

@@ -16,6 +16,7 @@ pub use appearance::Appearance;
 pub use find::{Found, Mark};
 pub use frame::{Cell, Cursor, CursorShape, Frame, Rgb, Row, Text, Underline};
 pub use keys::{KeyError, KeyPress, Modifiers, parse_key};
+pub use link::{FilePlace, Link, LinkTo};
 pub use pictures::{Picture, PictureId, PictureLayer, Pixels};
 pub use pointer::{Mouse, MouseAction, MouseButton, Select};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};

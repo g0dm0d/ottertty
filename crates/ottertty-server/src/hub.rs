@@ -863,6 +863,20 @@ impl Hub {
             Call::PaneSearch(p) => {
                 self.pane_cmd(&p.target, reply, |reply| Cmd::Search { text: p.text, limit: p.limit, reply });
             }
+            Call::PaneFindFile(p) => {
+                match self.find_pane(&p.target).and_then(|id| self.panes.get(&id).ok_or_else(|| gone(id))) {
+                    Ok(pane) => {
+                        let directory = pane.handle.directory();
+                        // The disk can be slow, such as one in the network.
+                        tokio::task::spawn_blocking(move || {
+                            let home = std::env::var_os("HOME").map(PathBuf::from);
+                            let file = crate::paths::find_file(Path::new(&directory), home.as_deref(), &p.paths);
+                            reply.ok(&FindFileResult { file });
+                        });
+                    }
+                    Err(e) => reply.err(e),
+                }
+            }
             Call::PaneCapture(p) => {
                 let stream = self.next_stream(client);
                 self.pane_cmd(&p.target, reply, |reply| Cmd::Capture {

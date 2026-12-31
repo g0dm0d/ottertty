@@ -749,6 +749,30 @@ pub struct SearchResult {
     pub lines: Vec<String>,
 }
 
+/// Names of files as they stand in a pane, which is named by `pane` or `session`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FindFileParams {
+    #[serde(flatten)]
+    pub target: Target,
+    /// Absolute, from `~/`, or relative to the pane's directory or the repository around it.
+    /// The first 16 count.
+    pub paths: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FoundFile {
+    /// Which of the names it was, from 0.
+    pub index: usize,
+    /// The absolute path.
+    pub path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FindFileResult {
+    /// The first name that there is a file for.
+    pub file: Option<FoundFile>,
+}
+
 /// The stream whose frames carry the data.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StreamInfo {
@@ -994,6 +1018,7 @@ methods! {
     PaneRunLine(RunLineParams) -> PanePlace = "pane.run_line", "Types a command line into a shell that waits at an empty prompt, and presses Enter.";
     PaneRunLineWait(RunLineParams) -> LineResult = "pane.run_line_wait", "Like pane.run_line, but answers when the command has ended, and sends its output in capture frames.";
     PaneSearch(SearchParams) -> SearchResult = "pane.search", "Finds the lines on the screen and in the history that have a text.";
+    PaneFindFile(FindFileParams) -> FindFileResult = "pane.find_file", "Finds the file that a name in a pane's text means, on the pane's computer.";
     PaneCapture(CaptureParams) -> StreamInfo = "pane.capture", "Sends the pane's history and screen in capture frames.";
     PaneProcess(PaneParams) -> ProcessInfo = "pane.process", "Reports what runs in a pane.";
     PaneResize(ResizeParams) -> Empty = "pane.resize", "Changes a pane's size.";

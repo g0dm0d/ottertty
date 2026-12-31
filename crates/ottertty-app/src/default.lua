@@ -58,7 +58,8 @@ local o = ottertty
 -- o.mouse.middle_click_paste = true
 -- How far the wheel goes, as a factor.
 -- o.mouse.scroll = 1
--- The key that opens links with a click: "ctrl", "alt" or "cmd". By default "cmd" on macOS, else "ctrl".
+-- The key that opens links and files with a click, and underlines them while it is held:
+-- "ctrl", "alt" or "cmd". By default "cmd" on macOS, else "ctrl".
 -- o.mouse.link_key = "ctrl"
 -- true: the pane under the mouse gets the focus.
 -- o.mouse.focus_follows = false
@@ -97,7 +98,7 @@ local o = ottertty
 -- With the command that may continue a conversation by itself after a restart; o.uuid is its ID:
 -- o.agents.Mine = { command = { "mine" }, resume = { "mine", "--resume", o.uuid } }
 
--- What the settings and "Review Changes" open in: text, or a list of words. Unset, the settings
+-- What the settings, "Review Changes" and files you click open in: text, or a list of words. Unset, the settings
 -- open in $VISUAL or $EDITOR, and the changes in git's pager.
 -- o.editor = "nvim"
 

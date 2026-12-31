@@ -496,3 +496,21 @@ fn open_reports_a_missing_session_itself() {
     let e = Env::new("open");
     assert!(e.fails(3, &["open", "nope"]).contains("nope"));
 }
+
+#[test]
+fn a_file_is_found_from_the_directory_of_its_pane() {
+    let e = Env::new("file");
+    std::fs::create_dir(e.dir.join("sub")).unwrap();
+    std::fs::write(e.dir.join("sub/x.rs"), "").unwrap();
+    e.script("f", "cd sub; echo ready; cat");
+    e.wait_for("f", "ready");
+    let find = |paths: &[&str]| {
+        let target = Target { session: Some("f".into()), pane: None };
+        let paths = paths.iter().map(|p| p.to_string()).collect();
+        e.client().call::<FindFileResult>(Call::PaneFindFile(FindFileParams { target, paths })).unwrap().file
+    };
+    let path = e.dir.join("sub/x.rs").to_string_lossy().into_owned();
+    assert_eq!(find(&["y.rs", "x.rs"]), Some(FoundFile { index: 1, path: path.clone() }));
+    assert_eq!(find(&["~/sub/x.rs"]), Some(FoundFile { index: 0, path }));
+    assert_eq!(find(&["y.rs", "."]), None);
+}

@@ -96,6 +96,31 @@ impl Config {
         }
     }
 
+    /// The command that opens a file in the user's editor at a line and a column. An editor that
+    /// isn't known to have a way for that just opens the file.
+    pub fn edit_at(&self, file: &str, line: Option<u32>, column: Option<u32>) -> Vec<String> {
+        let Some(line) = line else { return self.edit(file) };
+        let column = column.unwrap_or(1);
+        let (choose, editor) = match &self.editor {
+            None => ("set -- ${VISUAL:-${EDITOR:-vi}}", vec![]),
+            Some(editor) => (EDITOR, editor.clone()),
+        };
+        let script = format!(
+            r#"{choose}
+case "${{1##*/}}" in
+vim|nvim|gvim|mvim) set -- "$@" "+call cursor({line},{column})" "$0" ;;
+vi|view) set -- "$@" "+{line}" "$0" ;;
+nano) set -- "$@" "+{line},{column}" "$0" ;;
+emacs|emacsclient|kak|micro) set -- "$@" "+{line}:{column}" "$0" ;;
+code|code-insiders|codium|cursor|windsurf) set -- "$@" -g "$0:{line}:{column}" ;;
+hx|helix|zed|subl) set -- "$@" "$0:{line}:{column}" ;;
+*) set -- "$@" "$0" ;;
+esac
+exec "$@""#
+        );
+        [vec!["/bin/sh".into(), "-c".into(), script, file.into()], editor].concat()
+    }
+
     /// The command for Review Changes, and whether its pane stays after it has ended.
     pub fn review(&self) -> (Vec<String>, bool) {
         let sh = |script: &str| vec!["/bin/sh".into(), "-c".into(), script.into()];
@@ -1476,6 +1501,29 @@ mod tests {
         assert_eq!(run(&Config::default().edit("a b.lua"), &dir), "from the environment a b.lua\n");
         assert_eq!(run(&editor("'echo  --wait'").edit("a b.lua"), &dir), "--wait a b.lua\n");
         assert_eq!(run(&editor("{ 'echo', 'x  y' }").edit("a b.lua"), &dir), "x  y a b.lua\n");
+
+        // Editors that print how they were called.
+        use std::os::unix::fs::PermissionsExt;
+        let tools = dir.join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        for name in ["nvim", "nano", "code", "hx", "other"] {
+            let file = tools.join(name);
+            std::fs::write(&file, "#!/bin/sh\nprintf '%s|' \"$@\"").unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for (name, want) in [
+            ("nvim", "-x|+call cursor(4,2)|/a b|"),
+            ("nano", "-x|+4,2|/a b|"),
+            ("code", "-x|-g|/a b:4:2|"),
+            ("hx", "-x|/a b:4:2|"),
+            ("other", "-x|/a b|"),
+        ] {
+            let c = editor(&format!("{{ '{}', '-x' }}", tools.join(name).display()));
+            assert_eq!(run(&c.edit_at("/a b", Some(4), Some(2)), &dir), want);
+            assert_eq!(run(&c.edit_at("/a b", None, None), &dir), "-x|/a b|");
+        }
+        assert_eq!(run(&Config::default().edit_at("a b", Some(4), None), &dir), "from the environment a b\n");
+        std::fs::remove_dir_all(&tools).unwrap();
 
         let git = "git init -q; echo old >f; git add f; git -c user.name=a -c user.email=a@b commit -qm a";
         run(&["/bin/sh", "-c", git].map(String::from), &dir);

@@ -229,6 +229,14 @@ fn shoot(_: &mut Window, _: &mut App, _: &std::path::Path) {}
 
 /// Presses a shortcut, or types the text after "text:".
 fn press(what: &str, window: &mut Window, cx: &mut App) {
+    // cmd-hover:X,Y only moves the mouse there.
+    if let Some((x, y)) = what.strip_prefix("cmd-hover:").and_then(|at| at.split_once(',')) {
+        let position = point(px(x.parse().unwrap_or(0.)), px(y.parse().unwrap_or(0.)));
+        window.draw(cx).clear(cx);
+        let modifiers = Modifiers { platform: true, ..Modifiers::default() };
+        window.dispatch_event(MouseMoveEvent { position, pressed_button: None, modifiers }.to_platform_input(), cx);
+        return;
+    }
     // click:X,Y or cmd-click:X,Y in points from the top left.
     let (cmd, what) = what.strip_prefix("cmd-click:").map_or((false, what), |_| (true, &what[4..]));
     if let Some((x, y)) = what.strip_prefix("click:").and_then(|at| at.split_once(',')) {

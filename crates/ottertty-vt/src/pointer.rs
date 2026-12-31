@@ -2,10 +2,10 @@
 //!
 //! Positions are in device pixels from the top left corner of the grid, and may
 //! lie outside of it while a button is held.
-use crate::{Modifiers, Result, Term};
+use crate::{Link, Modifiers, Result, Term};
 use libghostty_vt::{
     Terminal, fmt,
-    grid_ref::{GridRef, TrackedGridRef},
+    grid_ref::TrackedGridRef,
     mode::Mode,
     mouse, paste,
     point::{Coordinate, Point, Space},
@@ -118,11 +118,6 @@ impl Term {
     /// Whether the program wants to hear about the mouse.
     pub fn is_mouse_tracking(&self) -> Result<bool> {
         Ok(self.inner.is_mouse_tracking()?)
-    }
-
-    fn at(&self, x: f64, y: f64) -> Result<GridRef<'_>> {
-        let at = cell_at(&self.inner, (self.cell_width, self.cell_height), x, y)?;
-        Ok(self.inner.grid_ref(Point::Viewport(at))?)
     }
 
     /// The bytes that report the mouse in the terminal's current mode. Empty when
@@ -291,21 +286,10 @@ impl Term {
         Ok(Some(text).filter(|t| !t.is_empty()))
     }
 
-    /// The address of the link at a position, if the program marked one there with OSC 8.
-    pub fn link_at(&self, x: f64, y: f64) -> Result<Option<String>> {
-        let cell = self.at(x, y)?;
-        let mut buf = vec![0; 2048];
-        let len = match cell.hyperlink_uri(&mut buf) {
-            Err(libghostty_vt::error::Error::OutOfSpace { required }) => {
-                buf.resize(required, 0);
-                cell.hyperlink_uri(&mut buf)?
-            }
-            other => other?,
-        };
-        if let Some(url) = String::from_utf8(buf[..len].to_vec()).ok().filter(|u| !u.is_empty()) {
-            return Ok(Some(url));
-        }
-        self.written_link(cell_at(&self.inner, (self.cell_width, self.cell_height), x, y)?)
+    /// The links that may be meant at a position, the most likely first: what the program marked
+    /// with OSC 8, else what the text looks like.
+    pub fn links_at(&self, x: f64, y: f64) -> Result<Vec<Link>> {
+        self.links(cell_at(&self.inner, (self.cell_width, self.cell_height), x, y)?)
     }
 
     /// What tells the program that the window gained or lost focus. Empty if it didn't ask.
@@ -326,7 +310,7 @@ impl Term {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Frame, Scroll};
+    use crate::{Frame, LinkTo, Scroll};
 
     /// Cells are 10 by 20.
     fn term(cols: u16, rows: u16, text: &str) -> Term {
@@ -541,9 +525,9 @@ mod tests {
     #[test]
     fn links_focus_and_paste() {
         let mut t = term(20, 2, "\x1b]8;;https://example.com/a\x1b\\link\x1b]8;;\x1b\\ no");
-        assert_eq!(t.link_at(35., 5.).unwrap().as_deref(), Some("https://example.com/a"));
-        assert_eq!(t.link_at(55., 5.).unwrap(), None);
-        assert_eq!(t.link_at(-9., 999.).unwrap(), None);
+        let url = |x, y| t.links_at(x, y).unwrap().into_iter().map(|l| l.to).find(|to| matches!(to, LinkTo::Url(_)));
+        assert_eq!(url(35., 5.), Some(LinkTo::Url("https://example.com/a".into())));
+        assert_eq!((url(55., 5.), url(-9., 999.)), (None, None));
         assert_eq!(t.encode_focus(true).unwrap(), b"");
         t.feed(b"\x1b[?1004h").unwrap();
         assert_eq!(t.encode_focus(true).unwrap(), b"\x1b[I");

@@ -1,18 +1,21 @@
 //! The mouse: selecting, links, the wheel and reports to programs.
 use crate::{
     settings::Settings,
-    view::{TerminalView, Wish},
+    view::{FileAt, TerminalView, Wish},
 };
 use gpui::*;
 use ottertty_client::{
-    Screen,
+    Client, Screen,
     config::{LinkKey, Scrollbar},
 };
-use ottertty_vt::{Modifiers, Mouse, MouseAction, MouseButton as Button, Place, Scroll, Select};
+use ottertty_proto::api::{Call, FindFileParams, FindFileResult, FoundFile, Target};
+use ottertty_vt::{Link, LinkTo, Mark, Modifiers, Mouse, MouseAction, MouseButton as Button, Place, Scroll, Select};
 use std::time::{Duration, Instant};
 
 /// How often a selection held past the edge scrolls by a line.
 const AUTOSCROLL: Duration = Duration::from_millis(40);
+/// How long to wait for the word whether a file exists.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 pub struct Pointer {
     /// Double clicks are timed from here.
@@ -24,8 +27,32 @@ pub struct Pointer {
     rectangle: bool,
     /// Parts of a line left over from the wheel.
     wheel: f32,
-    over_link: bool,
+    /// Whether it is over the pane, and not over something that covers it.
+    over: bool,
+    held: gpui::Modifiers,
+    /// The link under it, while the key is held that opens it.
+    link: Option<(Goal, Vec<Mark>)>,
+    files: Files,
     autoscroll: Option<Task<()>>,
+}
+
+/// Where a link leads.
+#[derive(Clone, PartialEq)]
+enum Goal {
+    Url(String),
+    File(FileAt),
+}
+
+/// Asks the pane's computer which names in the text are files.
+#[derive(Default)]
+struct Files {
+    /// Kept while the key is held, since a connection to another computer takes a moment.
+    client: Option<Client>,
+    asking: Option<Task<()>>,
+    /// The names asked for last, and which of them is a file.
+    known: Option<(Vec<String>, Option<FoundFile>)>,
+    /// A click came before the answer.
+    clicked: bool,
 }
 
 /// What the pressed button started. It goes on until the button is released,
@@ -106,9 +133,22 @@ impl Pointer {
             doing: Doing::Nothing,
             rectangle: false,
             wheel: 0.,
-            over_link: false,
+            over: false,
+            held: gpui::Modifiers::default(),
+            link: None,
+            files: Files::default(),
             autoscroll: None,
         }
+    }
+
+    /// Forgets about held keys.
+    pub fn let_go(&mut self) {
+        self.held = gpui::Modifiers::default();
+    }
+
+    /// The cells of the link under the mouse.
+    pub fn link_marks(&self) -> &[Mark] {
+        self.link.as_ref().map_or(&[], |(_, marks)| marks)
     }
 
     pub fn is_scrolling(&self) -> bool {
@@ -126,7 +166,7 @@ impl Pointer {
     ) {
         let this = view.read(cx);
         let style = match () {
-            _ if this.pointer.over_link => CursorStyle::PointingHand,
+            _ if this.pointer.link.is_some() => CursorStyle::PointingHand,
             _ if this.tracks_mouse() => CursorStyle::Arrow,
             _ => CursorStyle::IBeam,
         };
@@ -206,11 +246,13 @@ impl TerminalView {
             self.pointer.doing = Doing::Scrolling(held);
             return self.drag_bar(e.position.y - held, cx);
         }
-        if button == Button::Left
-            && opens_links(e.modifiers, key)
-            && let Some(Ok(Some(url))) = self.screen.as_ref().map(|s| s.link_at(x, y))
-        {
-            return cx.emit(Wish::Follow(url));
+        if button == Button::Left && opens_links(e.modifiers, key) {
+            self.pointer.over = true;
+            self.point_at_link(e.modifiers, cx);
+            if self.pointer.link.is_some() {
+                return self.follow_link(cx);
+            }
+            self.pointer.files.clicked = self.pointer.files.asking.is_some() && e.modifiers.platform;
         }
         // Programs can't be told about this key, but Ctrl and Alt mean something to some.
         if button == Button::Left && e.modifiers.platform {
@@ -236,6 +278,9 @@ impl TerminalView {
 
     fn mouse_move(&mut self, e: &MouseMoveEvent, origin: Point<Pixels>, over: bool, cx: &mut Context<Self>) {
         let (x, y) = self.move_to(e.position, origin);
+        // What the mouse carries over a program is not meant for it.
+        let over = over && !cx.has_active_drag();
+        self.pointer.over = over;
         match self.pointer.doing {
             Doing::Selecting => {
                 let rectangle = e.modifiers.alt;
@@ -253,14 +298,13 @@ impl TerminalView {
             }
             Doing::Scrolling(held) => self.drag_bar(e.position.y - held, cx),
             Doing::Reporting(button) => self.report(MouseAction::Move, Some(button), e.modifiers, cx),
-            // What the mouse carries over a program is not meant for it.
-            Doing::Nothing if over && !cx.has_active_drag() => {
+            Doing::Nothing => {
+                self.pointer.files.clicked = false;
                 self.point_at_link(e.modifiers, cx);
-                if self.tracks_mouse() && !e.modifiers.shift {
+                if over && self.tracks_mouse() && !e.modifiers.shift {
                     self.report(MouseAction::Move, None, e.modifiers, cx);
                 }
             }
-            Doing::Nothing => {}
         }
     }
 
@@ -327,14 +371,96 @@ impl TerminalView {
         }
     }
 
-    /// Shows a hand over a link while the key is held that opens it.
+    /// Shows the link under the mouse while the key is held that opens it.
     pub fn point_at_link(&mut self, held: gpui::Modifiers, cx: &mut Context<Self>) {
-        let (x, y) = self.pointer.at;
-        let held = opens_links(held, cx.global::<Settings>().config.mouse.link_key);
-        let over = held && self.screen.as_ref().is_some_and(|s| matches!(s.link_at(x, y), Ok(Some(_))));
-        if over != self.pointer.over_link {
-            self.pointer.over_link = over;
+        self.pointer.held = held;
+        if self.find_link(cx) {
             cx.notify();
+        }
+    }
+
+    /// Looks what is under the mouse now. Returns whether that is another link than before.
+    pub(crate) fn find_link(&mut self, cx: &mut Context<Self>) -> bool {
+        let p = &self.pointer;
+        let link = if !opens_links(p.held, cx.global::<Settings>().config.mouse.link_key) {
+            // Files may come and go until the next time.
+            self.pointer.files = Files::default();
+            None
+        } else if !p.over || p.doing != Doing::Nothing {
+            None
+        } else {
+            let (x, y) = p.at;
+            let links = self.screen.as_ref().and_then(|s| s.links_at(x, y).ok()).unwrap_or_default();
+            match links.first().map(|l| &l.to) {
+                None => None,
+                Some(LinkTo::Url(url)) => Some((Goal::Url(url.clone()), links[0].marks.clone())),
+                Some(LinkTo::File(_)) => self.find_file(links, cx),
+            }
+        };
+        let changed = self.pointer.link != link;
+        self.pointer.link = link;
+        changed
+    }
+
+    /// The first of the names that is a file, as far as that is known. Else it asks.
+    fn find_file(&mut self, links: Vec<Link>, cx: &mut Context<Self>) -> Option<(Goal, Vec<Mark>)> {
+        let mut places = vec![];
+        for link in links {
+            if let LinkTo::File(place) = link.to {
+                places.push((place, link.marks));
+            }
+        }
+        let paths: Vec<_> = places.iter().map(|(p, _)| p.path.clone()).collect();
+        let files = &mut self.pointer.files;
+        match &files.known {
+            Some((asked, found)) if *asked == paths => {
+                let found = found.as_ref()?;
+                let (place, marks) = places.into_iter().nth(found.index)?;
+                let file = FileAt { path: found.path.clone(), line: place.line, column: place.column };
+                return Some((Goal::File(file), marks));
+            }
+            // One question at a time. The answer looks again at what is under the mouse then.
+            _ if files.asking.is_some() => return None,
+            _ => {}
+        }
+        let (client, server) = (files.client.take(), self.server.clone());
+        let target = Target { pane: Some(self.pane.clone()), session: None };
+        let call = Call::PaneFindFile(FindFileParams { target, paths: paths.clone() });
+        let ask = cx.background_executor().spawn(async move {
+            let mut client = match client {
+                Some(c) => c,
+                None => {
+                    let c = Client::connect(&server)?;
+                    c.set_timeout(PATIENCE)?;
+                    c
+                }
+            };
+            let found = client.call::<FindFileResult>(call)?;
+            Ok::<_, ottertty_client::Error>((client, found.file))
+        });
+        self.pointer.files.asking = Some(cx.spawn(async move |this, cx| {
+            // Without an answer, as from an older server, it is just text.
+            let (client, found) = ask.await.map_or((None, None), |(c, f)| (Some(c), f));
+            let _ = this.update(cx, |this, cx| {
+                let files = &mut this.pointer.files;
+                (files.client, files.known, files.asking) = (client, Some((paths, found)), None);
+                if this.find_link(cx) {
+                    cx.notify();
+                }
+                let files = &mut this.pointer.files;
+                if files.asking.is_none() && std::mem::take(&mut files.clicked) {
+                    this.follow_link(cx);
+                }
+            });
+        }));
+        None
+    }
+
+    fn follow_link(&mut self, cx: &mut Context<Self>) {
+        match self.pointer.link.clone() {
+            Some((Goal::Url(url), _)) => cx.emit(Wish::Follow(url)),
+            Some((Goal::File(file), _)) => cx.emit(Wish::Edit(file)),
+            None => {}
         }
     }
 }

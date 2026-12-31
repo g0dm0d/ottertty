@@ -80,6 +80,7 @@ o.editor = "nvim"                   -- or with arguments: "code --wait", { "emac
 ```
 
 - **Open Settings** (Cmd+,) and **Review Changes** (Cmd+Shift+R) open in it. The changes come as one file, `changes.diff`: the list of `git status`, then the diff to the last commit. It is a copy that is deleted when the editor ends.
+- A click on the name of a file opens it at its line in Vim, Neovim, vi, nano, Emacs, Kakoune, micro, Helix, VS Code, Cursor, Windsurf, Zed and Sublime Text. Others just open the file.
 - An editor with a window of its own has to wait until you close the file, as `code --wait` does.
 - Unset, the settings open in `$VISUAL` or `$EDITOR`, else in vi, and the changes in git's pager. On another computer that doesn't have your editor, the changes open in vi.
 - `o.review` puts something else in place of Review Changes. This shows each file side by side in Neovim: `o.review = "git difftool --no-prompt --tool=nvimdiff HEAD"`.
@@ -112,7 +113,8 @@ o.contrast = 4.5                    -- text gets at least this contrast, from 1 
 - **Size:** with `remember_size = true`, the default, `width` and `height` only count when there is no size to go by: windows come back as they were, and a new one gets the size of the one in front. A desktop that tiles windows decides about their size itself. A size in cells is meant for one pane, with the bars around it added; on Wayland with a scale like 1.25 it can be off by a cell.
 - **Shell and history** count for new panes. The shell is only for this computer; others use their own.
 - **Selecting and pasting:** on Linux, `copy_on_select` also sets the primary selection, and the middle button pastes that. Elsewhere it pastes the clipboard. While a program uses the mouse itself, hold Shift.
-- **Links:** where there is no link, a click with Ctrl or Alt goes to the program.
+- **Links:** while the key is held, the link under the mouse is underlined: a web address, a link that a program marked with OSC 8, or the name of a file that exists on the pane's computer, such as `src/main.rs:42:7`. Names count from the pane's directory or the top of the repository around it. A file opens in [`o.editor`](#editor) in a new tab.
+- Where there is no link, a click with Ctrl or Alt goes to the program.
 - **Ligatures** join signs, not letters.
 - **Contrast** leaves lines and blocks alone, so that they still join their neighbors.
 - **Colors of selected text** are `o.ui.colors.selection` and `o.ui.colors.selection_text`.

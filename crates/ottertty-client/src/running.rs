@@ -144,6 +144,11 @@ mod tests {
 
         drop(first);
         assert!(ask(&server, &request).is_none(), "it has left");
-        assert!(First::claim(&server).unwrap().is_some());
+        // A program that another test starts right now has the lock too, until it runs.
+        let free = |_| {
+            std::thread::sleep(Duration::from_millis(10));
+            First::claim(&server).unwrap().is_some()
+        };
+        assert!((0..500).any(free));
     }
 }

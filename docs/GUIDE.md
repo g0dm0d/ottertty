@@ -32,6 +32,7 @@ The window, the command line, and what happens after a restart. See also [agents
 | Cmd+Up, Cmd+Down | the previous or next prompt, as the shells mark them |
 | Cmd+Ctrl+1 to Cmd+Ctrl+8 | a session by number |
 | Cmd+F | find on the screen and in its history; Enter goes to older matches, Shift+Enter to newer ones |
+| Cmd+click | open the web address or the file under the mouse; while Cmd is held, it is underlined. On Linux Ctrl+click |
 | Cmd+Shift+F | find in all panes of all sessions, on every connected computer |
 | Cmd+W | close the pane and **end its program** |
 | Cmd+Shift+T | open again what was closed last, and what was closed before that |

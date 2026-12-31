@@ -13,7 +13,7 @@ use crate::{
     servers::{self, Server, called},
     session,
     settings::{self, Settings},
-    view::{TerminalView, Wish},
+    view::{FileAt, TerminalView, Wish},
     welcome,
     widgets::{TITLEBAR, Widgets},
     windows,
@@ -857,6 +857,7 @@ impl WindowView {
                     }
                     Wish::Focus => this.focus(&id, window, cx),
                     Wish::Follow(url) => this.follow_link(url, cx),
+                    Wish::Edit(file) => this.edit_file(file, cx),
                     Wish::Say(text) => this.say(text.clone(), cx),
                 })
                 .detach();
@@ -1813,6 +1814,17 @@ impl WindowView {
         }
     }
 
+    /// Opens a file of the shown session's computer in the user's editor, in a new tab.
+    fn edit_file(&mut self, file: &FileAt, cx: &mut Context<Self>) {
+        let command = cx.global::<Settings>().config.edit_at(&file.path, file.line, file.column);
+        let label = file.path.rsplit('/').next().map(Into::into);
+        self.change(|w| {
+            let directory = w.session.panes().find(|p| p.id == w.pane()).map(|p| p.directory.clone());
+            let program = Program { command, directory, ..Program::default() };
+            Some(Call::TabCreate(CreateTabParams { session: w.session.id.clone(), label, program, focus: true }))
+        });
+    }
+
     /// Opens the settings in the user's editor, in a new tab.
     fn open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = config::path() else { return };
@@ -2280,6 +2292,12 @@ impl Render for WindowView {
             .bg(colors.backdrop.opacity(opacity))
             .when_some(font, |d, font| d.font_family(font))
             .map(|d| Self::keyboard(d, cx))
+            // The mouse can be over a pane that doesn't have the focus.
+            .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
+                for view in this.views.values() {
+                    view.update(cx, |v, cx| v.point_at_link(e.modifiers, cx));
+                }
+            }))
             .on_action(cx.listener(|_, _: &CloseWindow, window, _| window.remove_window()))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::open_palette))
